@@ -18,7 +18,7 @@ A **menu bar app** for macOS that shows how loud you’re speaking **in the room
 
 ## Thresholds
 
-In `AudioLevelMonitor.swift`: bar scale uses **0.4** (orange) and **0.7** (red). Adjust **gain** (e.g. 24) and thresholds to match your mic.
+In `AudioLevelMonitor.swift`: status color uses a blend of momentum + recent peak with hysteresis. Enter thresholds are **0.42** (orange) and **0.68** (red), while exit thresholds are lower (**0.33** and **0.56**) so brief pauses do not immediately reset to green.
 
 ## Tech
 
