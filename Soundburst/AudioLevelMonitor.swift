@@ -28,9 +28,9 @@ final class AudioLevelMonitor: ObservableObject {
     private let smoothingFactor: Float = 0.5
     private var smoothedLevel: Float = 0
 
-    /// Match the 1–10 bar: segments 1–4 green, 5–7 orange, 8–10 red (so icon and bar stay in sync).
-    private let orangeThreshold: Float = 0.4   // above bar 4 → orange
-    private let redThreshold: Float = 0.7       // above bar 7 → red
+    /// Green / orange / red zones (0–1). Orange starts earlier so “I think I’m loud” shows orange.
+    private let orangeThreshold: Float = 0.30   // was 0.4 → orange starts earlier
+    private let redThreshold: Float = 0.58     // was 0.7 → red starts earlier
 
     private var isRunning = false
 
