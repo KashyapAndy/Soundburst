@@ -1,0 +1,578 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXContainerItemProxy section */
+		9367A56E2E04C7F6001C5F15 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9367A5552E04C7F5001C5F15 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9367A55C2E04C7F5001C5F15;
+			remoteInfo = Soundburst;
+		};
+		9367A5782E04C7F6001C5F15 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9367A5552E04C7F5001C5F15 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9367A55C2E04C7F5001C5F15;
+			remoteInfo = Soundburst;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		9367A55D2E04C7F5001C5F15 /* Soundburst.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Soundburst.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9367A56D2E04C7F6001C5F15 /* SoundburstTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SoundburstTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9367A5772E04C7F6001C5F15 /* SoundburstUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SoundburstUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		9367A55F2E04C7F5001C5F15 /* Soundburst */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Soundburst;
+			sourceTree = "<group>";
+		};
+		9367A5702E04C7F6001C5F15 /* SoundburstTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SoundburstTests;
+			sourceTree = "<group>";
+		};
+		9367A57A2E04C7F6001C5F15 /* SoundburstUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SoundburstUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		9367A55A2E04C7F5001C5F15 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9367A56A2E04C7F6001C5F15 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9367A5742E04C7F6001C5F15 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		9367A5542E04C7F5001C5F15 = {
+			isa = PBXGroup;
+			children = (
+				9367A55F2E04C7F5001C5F15 /* Soundburst */,
+				9367A5702E04C7F6001C5F15 /* SoundburstTests */,
+				9367A57A2E04C7F6001C5F15 /* SoundburstUITests */,
+				9367A55E2E04C7F5001C5F15 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		9367A55E2E04C7F5001C5F15 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				9367A55D2E04C7F5001C5F15 /* Soundburst.app */,
+				9367A56D2E04C7F6001C5F15 /* SoundburstTests.xctest */,
+				9367A5772E04C7F6001C5F15 /* SoundburstUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		9367A55C2E04C7F5001C5F15 /* Soundburst */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9367A5812E04C7F6001C5F15 /* Build configuration list for PBXNativeTarget "Soundburst" */;
+			buildPhases = (
+				9367A5592E04C7F5001C5F15 /* Sources */,
+				9367A55A2E04C7F5001C5F15 /* Frameworks */,
+				9367A55B2E04C7F5001C5F15 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				9367A55F2E04C7F5001C5F15 /* Soundburst */,
+			);
+			name = Soundburst;
+			packageProductDependencies = (
+			);
+			productName = Soundburst;
+			productReference = 9367A55D2E04C7F5001C5F15 /* Soundburst.app */;
+			productType = "com.apple.product-type.application";
+		};
+		9367A56C2E04C7F6001C5F15 /* SoundburstTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9367A5842E04C7F6001C5F15 /* Build configuration list for PBXNativeTarget "SoundburstTests" */;
+			buildPhases = (
+				9367A5692E04C7F6001C5F15 /* Sources */,
+				9367A56A2E04C7F6001C5F15 /* Frameworks */,
+				9367A56B2E04C7F6001C5F15 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9367A56F2E04C7F6001C5F15 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				9367A5702E04C7F6001C5F15 /* SoundburstTests */,
+			);
+			name = SoundburstTests;
+			packageProductDependencies = (
+			);
+			productName = SoundburstTests;
+			productReference = 9367A56D2E04C7F6001C5F15 /* SoundburstTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		9367A5762E04C7F6001C5F15 /* SoundburstUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9367A5872E04C7F6001C5F15 /* Build configuration list for PBXNativeTarget "SoundburstUITests" */;
+			buildPhases = (
+				9367A5732E04C7F6001C5F15 /* Sources */,
+				9367A5742E04C7F6001C5F15 /* Frameworks */,
+				9367A5752E04C7F6001C5F15 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9367A5792E04C7F6001C5F15 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				9367A57A2E04C7F6001C5F15 /* SoundburstUITests */,
+			);
+			name = SoundburstUITests;
+			packageProductDependencies = (
+			);
+			productName = SoundburstUITests;
+			productReference = 9367A5772E04C7F6001C5F15 /* SoundburstUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		9367A5552E04C7F5001C5F15 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1640;
+				LastUpgradeCheck = 2620;
+				TargetAttributes = {
+					9367A55C2E04C7F5001C5F15 = {
+						CreatedOnToolsVersion = 16.4;
+					};
+					9367A56C2E04C7F6001C5F15 = {
+						CreatedOnToolsVersion = 16.4;
+						TestTargetID = 9367A55C2E04C7F5001C5F15;
+					};
+					9367A5762E04C7F6001C5F15 = {
+						CreatedOnToolsVersion = 16.4;
+						TestTargetID = 9367A55C2E04C7F5001C5F15;
+					};
+				};
+			};
+			buildConfigurationList = 9367A5582E04C7F5001C5F15 /* Build configuration list for PBXProject "Am I too loud?" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 9367A5542E04C7F5001C5F15;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 9367A55E2E04C7F5001C5F15 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				9367A55C2E04C7F5001C5F15 /* Soundburst */,
+				9367A56C2E04C7F6001C5F15 /* SoundburstTests */,
+				9367A5762E04C7F6001C5F15 /* SoundburstUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9367A55B2E04C7F5001C5F15 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9367A56B2E04C7F6001C5F15 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9367A5752E04C7F6001C5F15 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		9367A5592E04C7F5001C5F15 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9367A5692E04C7F6001C5F15 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9367A5732E04C7F6001C5F15 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		9367A56F2E04C7F6001C5F15 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9367A55C2E04C7F5001C5F15 /* Soundburst */;
+			targetProxy = 9367A56E2E04C7F6001C5F15 /* PBXContainerItemProxy */;
+		};
+		9367A5792E04C7F6001C5F15 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9367A55C2E04C7F5001C5F15 /* Soundburst */;
+			targetProxy = 9367A5782E04C7F6001C5F15 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		9367A57F2E04C7F6001C5F15 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = RJ9UL6R82C;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.5;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		9367A5802E04C7F6001C5F15 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = RJ9UL6R82C;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.5;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		9367A5822E04C7F6001C5F15 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Soundburst/Soundburst.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = RJ9UL6R82C;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Soundburst measures how loud you're speaking in the room so you can avoid straining your voice. Audio is never recorded or sent anywhere.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = personal.Soundburst;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		9367A5832E04C7F6001C5F15 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Soundburst/Soundburst.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = RJ9UL6R82C;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Soundburst measures how loud you're speaking in the room so you can avoid straining your voice. Audio is never recorded or sent anywhere.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = personal.Soundburst;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		9367A5852E04C7F6001C5F15 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = RJ9UL6R82C;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = personal.SoundburstTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Soundburst.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Soundburst";
+			};
+			name = Debug;
+		};
+		9367A5862E04C7F6001C5F15 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = RJ9UL6R82C;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = personal.SoundburstTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Soundburst.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Soundburst";
+			};
+			name = Release;
+		};
+		9367A5882E04C7F6001C5F15 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = RJ9UL6R82C;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = personal.SoundburstUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = Soundburst;
+			};
+			name = Debug;
+		};
+		9367A5892E04C7F6001C5F15 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = RJ9UL6R82C;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = personal.SoundburstUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = Soundburst;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		9367A5582E04C7F5001C5F15 /* Build configuration list for PBXProject "Am I too loud?" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9367A57F2E04C7F6001C5F15 /* Debug */,
+				9367A5802E04C7F6001C5F15 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9367A5812E04C7F6001C5F15 /* Build configuration list for PBXNativeTarget "Soundburst" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9367A5822E04C7F6001C5F15 /* Debug */,
+				9367A5832E04C7F6001C5F15 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9367A5842E04C7F6001C5F15 /* Build configuration list for PBXNativeTarget "SoundburstTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9367A5852E04C7F6001C5F15 /* Debug */,
+				9367A5862E04C7F6001C5F15 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9367A5872E04C7F6001C5F15 /* Build configuration list for PBXNativeTarget "SoundburstUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9367A5882E04C7F6001C5F15 /* Debug */,
+				9367A5892E04C7F6001C5F15 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 9367A5552E04C7F5001C5F15 /* Project object */;
+}
