@@ -93,6 +93,21 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         statusItem = nil
     }
 
+    /// Called before system sleep so stale buffers/state do not survive wake.
+    func handleSystemWillSleep() {
+        monitor.stop()
+        refreshIcon()
+    }
+
+    /// Called after wake; delayed restart avoids device graph glitches right after resume.
+    func handleSystemDidWake() {
+        monitor.stop()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            self?.monitor.start()
+            self?.refreshIcon()
+        }
+    }
+
     @objc private func showLevelWindow() {
         if levelWindow == nil {
             let content = LevelMeterView(monitor: monitor)
