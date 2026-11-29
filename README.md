@@ -16,14 +16,21 @@ The icon in your menu bar reflects your current mic level:
 | Orange | Loud — consider backing off |
 | Red | Too loud — risk of voice strain or distortion |
 
-Soundburst uses momentum + peak hysteresis so the icon doesn't flicker during brief pauses or breathing. It reads your microphone in real time but never records audio or sends any data anywhere.
+- **Calibration:** read a short passage once and the colors are set relative to your own normal voice: orange at about +6 dB, red at about +12 dB. Each microphone keeps its own calibration.
+- **Noise handling:** a high-pass filter removes hum, and a noise-floor tracker removes steady background noise such as fans or AC.
+- **Stable colors:** loudness is measured with VU-style timing, about a quarter second to react, so a single loud syllable doesn't trigger orange. A 2-second hold keeps pauses from dropping the color, and red always steps down through orange.
+- **Today's Report:** shows the time you spent in green, orange and red while talking, plus a summary line. Time when speakers were playing is counted separately.
+- **Microphone selection** and an optional **Launch at Login**.
+
+Use headphones or a headset mic for the best accuracy. Sound from the speakers and other people talking nearby can reach the mic.
 
 ---
 
 ## Stack
 
-- **Swift** + **SwiftUI** — menu-bar-only app via `AppDelegate`
-- **AVAudioEngine** — measures mic RMS in real time
+- **Swift** + **SwiftUI** + **AppKit**. The app lives only in the menu bar (`LSUIElement`).
+- **AVAudioEngine** reads the mic, and **Core Audio** handles device selection and speaker detection.
+- The loudness and classification logic lives in pure types (`LevelClassifier`, `Calibration`, `SignalProcessing`, `DailyStats`) and has unit tests.
 - macOS 14+ (Sonoma and later)
 
 ---
@@ -41,7 +48,7 @@ Soundburst uses momentum + peak hysteresis so the icon doesn't flicker during br
 
 ## Privacy
 
-Soundburst does not record audio. It reads the microphone level only to compute a volume reading, which is displayed locally. No data is stored, logged, or transmitted.
+Soundburst does not record audio. It reads the microphone level only to compute a volume reading, which is displayed locally. The app has no network entitlement, so it can't connect to the internet. The only things it stores are your calibration, your mic choice and your daily totals, all on your Mac. See the full [privacy policy](https://anirudhkashyap.io/soundburst/privacy.html) and the [support page](https://anirudhkashyap.io/soundburst/).
 
 ---
 

@@ -28,7 +28,7 @@ struct WelcomeView: View {
                 Text(isFirstRun ? "Welcome to Soundburst" : "Privacy & Tips")
                     .font(.title2)
                     .fontWeight(.semibold)
-                Text("A gentle nudge in your menu bar when your voice gets loud.")
+                Text("A gentle nudge in your menu bar when you get loud.")
                     .foregroundStyle(.secondary)
             }
 
