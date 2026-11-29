@@ -24,7 +24,7 @@ Soundburst uses momentum + peak hysteresis so the icon doesn't flicker during br
 
 - **Swift** + **SwiftUI** — menu-bar-only app via `AppDelegate`
 - **AVAudioEngine** — measures mic RMS in real time
-- macOS 13+ (Ventura and later)
+- macOS 14+ (Sonoma and later)
 
 ---
 
