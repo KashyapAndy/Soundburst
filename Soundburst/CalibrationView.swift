@@ -85,7 +85,7 @@ struct CalibrationView: View {
         switch monitor.calibration {
         case .idle:
             if let issue = monitor.issue {
-                Label(issue.message, systemImage: "mic.slash")
+                Text(issue.message)
                     .foregroundStyle(.secondary)
             } else {
                 HStack {
@@ -107,8 +107,8 @@ struct CalibrationView: View {
             }
         case .succeeded:
             HStack {
-                Label("Calibrated for \(monitor.inputDeviceName)", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                Text("Calibrated for \(monitor.inputDeviceName)")
+                    .fontWeight(.medium)
                 Spacer()
                 Button("Redo") {
                     nextPassage()
@@ -119,8 +119,8 @@ struct CalibrationView: View {
             }
         case .failed(let message):
             HStack {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                Text(message)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 differentTextButton

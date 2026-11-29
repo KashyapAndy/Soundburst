@@ -17,6 +17,9 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
     private let monitor = AudioLevelMonitor()
     private var cancellables = Set<AnyCancellable>()
     private var calibrationHintItem: NSMenuItem?
+    private var speakerHintItem: NSMenuItem?
+    private var reportWindow: NSWindow?
+    private var welcomeWindow: NSWindow?
     private let microphoneMenu = NSMenu()
     private var launchAtLoginItem: NSMenuItem?
     private var menuIsOpen = false
@@ -60,7 +63,18 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         hintItem.isHidden = true
         menu.addItem(hintItem)
         calibrationHintItem = hintItem
+        let speakerItem = NSMenuItem(title: "Speaker audio playing — readings may include it", action: nil, keyEquivalent: "")
+        speakerItem.isEnabled = false
+        speakerItem.isHidden = true
+        menu.addItem(speakerItem)
+        speakerHintItem = speakerItem
         menu.addItem(NSMenuItem.separator())
+        let reportItem = NSMenuItem(title: "Today's Report…", action: #selector(showReportWindow), keyEquivalent: "")
+        reportItem.target = self
+        menu.addItem(reportItem)
+        let privacyItem = NSMenuItem(title: "Privacy & Tips…", action: #selector(showPrivacyAndTips), keyEquivalent: "")
+        privacyItem.target = self
+        menu.addItem(privacyItem)
         let levelItem = NSMenuItem(title: "Show speaking level…", action: #selector(showLevelWindow), keyEquivalent: "")
         levelItem.target = self
         menu.addItem(levelItem)
@@ -76,7 +90,10 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         menu.addItem(loginItem)
         launchAtLoginItem = loginItem
         menu.addItem(NSMenuItem.separator())
-        let quitItem = NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q")
+        let aboutItem = NSMenuItem(title: "About Soundburst", action: #selector(showAbout), keyEquivalent: "")
+        aboutItem.target = self
+        menu.addItem(aboutItem)
+        let quitItem = NSMenuItem(title: "Quit Soundburst", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
         statusItem?.menu = menu
@@ -99,7 +116,12 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
             }
             .store(in: &cancellables)
 
-        monitor.start()
+        // First run: explain privacy and tips before macOS shows the microphone prompt.
+        if WelcomeStore.hasSeenWelcome {
+            monitor.start()
+        } else {
+            showWelcomeWindow(firstRun: true)
+        }
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -107,6 +129,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         let needsCalibration = monitor.issue == nil && !monitor.isCalibratedForCurrentDevice
         calibrationHintItem?.isHidden = !needsCalibration
         calibrationHintItem?.title = "Not calibrated for \(monitor.inputDeviceName)"
+        speakerHintItem?.isHidden = !(monitor.issue == nil && monitor.speakerAudioActive)
         rebuildMicrophoneMenu()
         launchAtLoginItem?.state = SMAppService.mainApp.status == .enabled ? .on : .off
         statusMenuItem?.title = Self.statusText(
@@ -155,6 +178,10 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         levelWindow = nil
         calibrationWindow?.close()
         calibrationWindow = nil
+        reportWindow?.close()
+        reportWindow = nil
+        welcomeWindow?.close()
+        welcomeWindow = nil
         cancellables.removeAll()
         monitor.stop()
         if let item = statusItem {
@@ -170,6 +197,55 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         Self.bringToFront(levelWindow)
     }
 
+    /// Standard macOS About panel: icon, name, version (build), credits and copyright from Info.plist.
+    @objc private func showAbout() {
+        let credits = NSAttributedString(
+            string: "Shows how loud you're speaking so you can go easy on your voice.\nSoundburst never records, saves or uploads audio.",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .paragraphStyle: {
+                    let style = NSMutableParagraphStyle()
+                    style.alignment = .center
+                    return style
+                }(),
+            ]
+        )
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+
+    @objc private func showPrivacyAndTips() {
+        showWelcomeWindow(firstRun: false)
+    }
+
+    private func showWelcomeWindow(firstRun: Bool) {
+        welcomeWindow?.close()
+        let view = WelcomeView(isFirstRun: firstRun) { [weak self] in
+            guard let self else { return }
+            self.welcomeWindow?.close()
+            if firstRun {
+                WelcomeStore.hasSeenWelcome = true
+                self.monitor.start()  // triggers the macOS microphone prompt
+            }
+        }
+        // On first run there's no close button: "Continue" is the only way forward,
+        // so the monitor can't be left unstarted.
+        welcomeWindow = Self.makeWindow(
+            title: firstRun ? "Welcome" : "Privacy & Tips",
+            rootView: view,
+            closable: !firstRun
+        )
+        Self.bringToFront(welcomeWindow)
+    }
+
+    @objc private func showReportWindow() {
+        if reportWindow == nil {
+            reportWindow = Self.makeWindow(title: "Today's Report", rootView: DailyReportView(monitor: monitor))
+        }
+        Self.bringToFront(reportWindow)
+    }
+
     @objc private func showCalibrationWindow() {
         monitor.resetCalibrationState()
         if calibrationWindow == nil {
@@ -181,11 +257,11 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         Self.bringToFront(calibrationWindow)
     }
 
-    private static func makeWindow<Content: View>(title: String, rootView: Content) -> NSWindow {
+    private static func makeWindow<Content: View>(title: String, rootView: Content, closable: Bool = true) -> NSWindow {
         let hosting = NSHostingView(rootView: rootView)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
-            styleMask: [.titled, .closable],
+            styleMask: closable ? [.titled, .closable] : [.titled],
             backing: .buffered,
             defer: false
         )
@@ -280,6 +356,10 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         levelWindow = nil
         calibrationWindow?.close()
         calibrationWindow = nil
+        reportWindow?.close()
+        reportWindow = nil
+        welcomeWindow?.close()
+        welcomeWindow = nil
         NSApplication.shared.terminate(nil)
     }
 
