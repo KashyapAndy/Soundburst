@@ -2,7 +2,8 @@
 //  LevelMeterView.swift
 //  Soundburst
 //
-//  Zoom-style microphone level panel: horizontal bar graph, raw input (no modulation).
+//  Speaking level panel: horizontal bar graph driven by the same value and color
+//  as the menu bar icon.
 //
 
 import SwiftUI
@@ -21,12 +22,12 @@ struct LevelMeterView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 4) {
-                    Text("Raw input level")
+                    Text(monitor.issue?.message ?? "Speaking level")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
-                // Horizontal bar graph: 10 segments, fill based on level (0–1).
+                // Horizontal bar graph: 10 segments, filled in the current menu bar color.
                 HStack(spacing: 4) {
                     ForEach(0..<segmentCount, id: \.self) { index in
                         RoundedRectangle(cornerRadius: 3)
@@ -38,7 +39,7 @@ struct LevelMeterView: View {
                 .animation(.easeOut(duration: 0.08), value: filledCount())
             }
 
-            Text("No modulation — this is your in-room volume at the mic.")
+            Text("Smoothed over the last few seconds — the same reading as the menu bar icon.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
@@ -51,15 +52,16 @@ struct LevelMeterView: View {
         min(segmentCount, Int(monitor.level * Float(segmentCount) + 0.5))
     }
 
-    /// Bar is a linear 1–10 meter: segments 1–4 green, 5–7 orange, 8–10 red (so red only at high level).
+    /// Filled segments use the menu bar color, so the bar and the icon always agree.
     private func segmentColor(for index: Int) -> Color {
-        let filled = filledCount()
-        if index >= filled {
+        guard index < filledCount() else {
             return Color(nsColor: .quaternaryLabelColor)
         }
-        // Color by position on the bar, not by current zone.
-        if index < 4 { return Color.green }
-        if index < 7 { return Color.orange }
-        return Color.red
+        switch monitor.volumeLevel {
+        case .green:       return .green
+        case .orange:      return .orange
+        case .red:         return .red
+        case .unavailable: return Color(nsColor: .quaternaryLabelColor)
+        }
     }
 }

@@ -2,19 +2,32 @@
 //  StatusBarController.swift
 //  Soundburst
 //
-//  Menu bar icon (green / orange / red) and dropdown menu.
+//  Menu bar icon (green / orange / red, gray when not measuring) and dropdown menu.
 //
 
 import AppKit
+import Combine
 import SwiftUI
 
 final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var statusMenuItem: NSMenuItem?
+    private var openSettingsItem: NSMenuItem?
     private let monitor = AudioLevelMonitor()
-    private var updateTimer: Timer?
+    private var cancellables = Set<AnyCancellable>()
+    private var calibrationHintItem: NSMenuItem?
     private var menuIsOpen = false
     private var levelWindow: NSWindow?
+    private var calibrationWindow: NSWindow?
+    private var didOfferCalibration = false
+
+    /// Drawn once; the button image is swapped only when the color changes.
+    private let icons: [VolumeLevel: NSImage] = [
+        .green: StatusBarController.makeIcon(color: .systemGreen),
+        .orange: StatusBarController.makeIcon(color: .systemOrange),
+        .red: StatusBarController.makeIcon(color: .systemRed),
+        .unavailable: StatusBarController.makeIcon(color: .systemGray),
+    ]
 
     override init() {
         super.init()
@@ -23,69 +36,113 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
     func setup() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem?.button?.title = ""
-        statusItem?.button?.image = makeIcon(color: .green)
         statusItem?.button?.imagePosition = .imageOnly
-        updateTooltip()
 
         let menu = NSMenu()
         menu.delegate = self
         let titleItem = NSMenuItem(title: "Soundburst", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
-        statusMenuItem = NSMenuItem(title: statusText(), action: nil, keyEquivalent: "")
-        statusMenuItem?.isEnabled = false
-        menu.addItem(statusMenuItem!)
+        let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        statusLine.isEnabled = false
+        menu.addItem(statusLine)
+        statusMenuItem = statusLine
+        let settingsItem = NSMenuItem(title: "Open Microphone Settings…", action: #selector(openMicrophoneSettings), keyEquivalent: "")
+        settingsItem.target = self
+        settingsItem.isHidden = true
+        menu.addItem(settingsItem)
+        openSettingsItem = settingsItem
+        let hintItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        hintItem.isEnabled = false
+        hintItem.isHidden = true
+        menu.addItem(hintItem)
+        calibrationHintItem = hintItem
         menu.addItem(NSMenuItem.separator())
-        let levelItem = NSMenuItem(title: "Show input level…", action: #selector(showLevelWindow), keyEquivalent: "")
+        let levelItem = NSMenuItem(title: "Show speaking level…", action: #selector(showLevelWindow), keyEquivalent: "")
         levelItem.target = self
         menu.addItem(levelItem)
+        let calibrateItem = NSMenuItem(title: "Calibrate…", action: #selector(showCalibrationWindow), keyEquivalent: "")
+        calibrateItem.target = self
+        menu.addItem(calibrateItem)
         menu.addItem(NSMenuItem.separator())
         let quitItem = NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
         statusItem?.menu = menu
 
+        // Icon, tooltip and menu state change only when the color or the issue changes.
+        Publishers.CombineLatest(monitor.$volumeLevel, monitor.$issue)
+            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
+            .sink { [weak self] volume, issue in
+                self?.applyState(volume: volume, issue: issue)
+            }
+            .store(in: &cancellables)
+
+        // Live percentage only while the menu is open.
+        monitor.$level
+            .sink { [weak self] value in
+                guard let self, self.menuIsOpen else { return }
+                self.statusMenuItem?.title = Self.statusText(
+                    level: value, volume: self.monitor.volumeLevel, issue: self.monitor.issue
+                )
+            }
+            .store(in: &cancellables)
+
         monitor.start()
-        // ~30 Hz for continuous real-time icon and menu updates.
-        updateTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            self?.refreshIcon()
-        }
-        RunLoop.main.add(updateTimer!, forMode: .common)
     }
 
     func menuWillOpen(_ menu: NSMenu) {
         menuIsOpen = true
-        statusMenuItem?.title = statusText()
+        let needsCalibration = monitor.issue == nil && !monitor.isCalibratedForCurrentDevice
+        calibrationHintItem?.isHidden = !needsCalibration
+        calibrationHintItem?.title = "Not calibrated for \(monitor.inputDeviceName)"
+        statusMenuItem?.title = Self.statusText(
+            level: monitor.level, volume: monitor.volumeLevel, issue: monitor.issue
+        )
     }
 
     func menuDidClose(_ menu: NSMenu) {
         menuIsOpen = false
     }
 
-    private func statusText() -> String {
-        let pct = Int(monitor.level * 100)
-        switch monitor.volumeLevel {
-        case .green:  return "● Green — Comfortable (\(pct)%)"
-        case .orange: return "● Orange — Getting loud (\(pct)%)"
-        case .red:    return "● Red — Too loud (\(pct)%)"
+    private func applyState(volume: VolumeLevel, issue: MonitorIssue?) {
+        statusItem?.button?.image = icons[volume]
+        statusItem?.button?.toolTip = Self.tooltip(volume: volume, issue: issue)
+        openSettingsItem?.isHidden = issue != .permissionDenied
+        statusMenuItem?.title = Self.statusText(level: monitor.level, volume: volume, issue: issue)
+
+        // First time the mic is live and the user has never calibrated: offer it once.
+        if volume != .unavailable, !didOfferCalibration, !monitor.hasEverCalibrated {
+            didOfferCalibration = true
+            DispatchQueue.main.async { [weak self] in self?.showCalibrationWindow() }
         }
     }
 
-    private func updateTooltip() {
-        let tip: String
-        switch monitor.volumeLevel {
-        case .green:  tip = "Comfortable"
-        case .orange: tip = "Getting loud"
-        case .red:    tip = "Too loud — ease off"
+    private static func statusText(level: Float, volume: VolumeLevel, issue: MonitorIssue?) -> String {
+        let pct = Int(level * 100)
+        switch volume {
+        case .green:       return "● Green — Comfortable (\(pct)%)"
+        case .orange:      return "● Orange — Getting loud (\(pct)%)"
+        case .red:         return "● Red — Too loud (\(pct)%)"
+        case .unavailable: return "● \(issue?.message ?? "Microphone unavailable")"
         }
-        statusItem?.button?.toolTip = tip
+    }
+
+    private static func tooltip(volume: VolumeLevel, issue: MonitorIssue?) -> String {
+        switch volume {
+        case .green:       return "Comfortable"
+        case .orange:      return "Getting loud"
+        case .red:         return "Too loud — ease off"
+        case .unavailable: return issue?.message ?? "Microphone unavailable"
+        }
     }
 
     func tearDown() {
         levelWindow?.close()
         levelWindow = nil
-        updateTimer?.invalidate()
-        updateTimer = nil
+        calibrationWindow?.close()
+        calibrationWindow = nil
+        cancellables.removeAll()
         monitor.stop()
         if let item = statusItem {
             NSStatusBar.system.removeStatusItem(item)
@@ -95,50 +152,65 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
 
     @objc private func showLevelWindow() {
         if levelWindow == nil {
-            let content = LevelMeterView(monitor: monitor)
-            let hosting = NSHostingView(rootView: content)
-            levelWindow = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 340, height: 160),
-                styleMask: [.titled, .closable],
-                backing: .buffered,
-                defer: false
-            )
-            levelWindow?.title = "Raw input level"
-            levelWindow?.contentView = hosting
-            levelWindow?.isReleasedWhenClosed = false
+            levelWindow = Self.makeWindow(title: "Speaking level", rootView: LevelMeterView(monitor: monitor))
         }
-        levelWindow?.makeKeyAndOrderFront(nil)
+        Self.bringToFront(levelWindow)
+    }
+
+    @objc private func showCalibrationWindow() {
+        monitor.resetCalibrationState()
+        if calibrationWindow == nil {
+            let view = CalibrationView(monitor: monitor) { [weak self] in
+                self?.calibrationWindow?.close()
+            }
+            calibrationWindow = Self.makeWindow(title: "Calibrate Soundburst", rootView: view)
+        }
+        Self.bringToFront(calibrationWindow)
+    }
+
+    private static func makeWindow<Content: View>(title: String, rootView: Content) -> NSWindow {
+        let hosting = NSHostingView(rootView: rootView)
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = title
+        window.contentView = hosting
+        window.isReleasedWhenClosed = false
+        window.center()
+        return window
+    }
+
+    private static func bringToFront(_ window: NSWindow?) {
+        // Accessory (menu-bar-only) apps aren't brought forward automatically.
+        NSApp.activate()
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func openMicrophoneSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc private func quit() {
         levelWindow?.close()
         levelWindow = nil
+        calibrationWindow?.close()
+        calibrationWindow = nil
         NSApplication.shared.terminate(nil)
     }
 
-    private func refreshIcon() {
-        let color: NSColor
-        switch monitor.volumeLevel {
-        case .green:  color = NSColor.systemGreen
-        case .orange: color = NSColor.systemOrange
-        case .red:    color = NSColor.systemRed
-        }
-        statusItem?.button?.image = makeIcon(color: color)
-        updateTooltip()
-        // Live-update the menu text when the menu is open (real-time percentage).
-        if menuIsOpen {
-            statusMenuItem?.title = statusText()
-        }
-    }
-
     /// Solid color circle for menu bar (no template — actual green/orange/red).
-    private func makeIcon(color: NSColor) -> NSImage {
+    private static func makeIcon(color: NSColor) -> NSImage {
         let size: CGFloat = 22
-        let image = NSImage(size: NSSize(width: size, height: size))
-        image.lockFocus()
-        color.setFill()
-        NSBezierPath(ovalIn: NSRect(x: 2, y: 2, width: size - 4, height: size - 4)).fill()
-        image.unlockFocus()
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2)).fill()
+            return true
+        }
         image.isTemplate = false
         return image
     }

@@ -186,7 +186,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 9367A5582E04C7F5001C5F15 /* Build configuration list for PBXProject "Am I too loud?" */;
+			buildConfigurationList = 9367A5582E04C7F5001C5F15 /* Build configuration list for PBXProject "Soundburst" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -536,7 +536,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		9367A5582E04C7F5001C5F15 /* Build configuration list for PBXProject "Am I too loud?" */ = {
+		9367A5582E04C7F5001C5F15 /* Build configuration list for PBXProject "Soundburst" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				9367A57F2E04C7F6001C5F15 /* Debug */,

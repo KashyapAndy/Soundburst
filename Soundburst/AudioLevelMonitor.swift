@@ -6,169 +6,338 @@
 //  Does not process or send audio anywhere — local monitoring only.
 //
 
-import Foundation
+import AppKit
 import AVFoundation
-import QuartzCore
+import Foundation
 
-/// Output: 0 = silent, 1 = max. Smoothly updated for UI.
-enum VolumeLevel {
-    case green   // comfortable
-    case orange  // getting loud
-    case red     // too loud
+/// Why the monitor isn't measuring right now.
+enum MonitorIssue: Equatable {
+    case awaitingPermission
+    case permissionDenied
+    case noInputDevice
+    case engineFailed
+
+    var message: String {
+        switch self {
+        case .awaitingPermission: return "Waiting for microphone access"
+        case .permissionDenied:   return "Microphone access needed — open Settings"
+        case .noInputDevice:      return "No microphone found"
+        case .engineFailed:       return "Microphone unavailable — retrying"
+        }
+    }
 }
 
 final class AudioLevelMonitor: ObservableObject {
-    /// Current level 0...1 — rolling average over last 5 seconds (momentum, not instant spike).
+    /// Current level 0...1 — the same value the menu bar color is decided from.
     @Published private(set) var level: Float = 0
 
-    /// Green / Orange / Red for menu bar icon (based on momentum + short-term intensity).
-    @Published private(set) var volumeLevel: VolumeLevel = .green
+    /// Green / Orange / Red for the menu bar icon, or `.unavailable` when not measuring.
+    @Published private(set) var volumeLevel: VolumeLevel = .unavailable
+
+    /// Set whenever `volumeLevel == .unavailable`.
+    @Published private(set) var issue: MonitorIssue? = .awaitingPermission
+
+    enum CalibrationState: Equatable {
+        case idle
+        case running(progress: Double)
+        case succeeded
+        case failed(String)
+    }
+
+    @Published private(set) var calibration: CalibrationState = .idle
+    @Published private(set) var isCalibratedForCurrentDevice = false
+    @Published private(set) var inputDeviceName = "Microphone"
+    var hasEverCalibrated: Bool { CalibrationStore.hasAnyCalibration }
 
     private let engine = AVAudioEngine()
-    /// Input smoothing on the audio thread; keeps signal stable without over-lagging.
-    private let smoothingFactor: Float = 0.35
-    private var smoothedLevel: Float = 0
+    private var classifier = LevelClassifier()
+    /// Multiplies the noise-cleaned RMS into the 0...1 scale; set by calibration, per input device.
+    private var gain: Float = CalibrationStore.defaultGain
+    private var currentDeviceID: String?
 
-    /// Envelope follower used for classification: quick rise, intentionally slow fall.
-    private let attackFactor: Float = 0.60
-    private let releaseFactor: Float = 0.06
-    private var envelopeLevel: Float = 0
+    private struct CalibrationRun {
+        var classifier = LevelClassifier()
+        var startTime: TimeInterval?
+        var samples: [Float] = []
+        var lastPublishedProgress: Double = 0
+    }
+    private var calibrationRun: CalibrationRun?
 
-    /// Rolling window: last 5 seconds at ~30 Hz so bar/icon reflect "were you loud lately?"
-    private let momentumWindowSeconds: TimeInterval = 5.0
-    private let momentumSampleInterval: TimeInterval = 1.0 / 30.0
-    private let peakWindowSeconds: TimeInterval = 4.0
-    private var momentumSamples: [Float] = []
-    private var lastMomentumSampleTime: TimeInterval = 0
-
-    /// Hysteresis thresholds (enter/exit) to avoid dropping to green during short pauses.
-    private let orangeEnterThreshold: Float = 0.42
-    private let orangeExitThreshold: Float = 0.33
-    private let redEnterThreshold: Float = 0.68
-    private let redExitThreshold: Float = 0.56
-
+    private var wantsRunning = false
     private var isRunning = false
+    private var tapInstalled = false
+    private var isRequestingAccess = false
+    /// Bumped on every engine stop/start so late main-queue updates from an old tap are dropped.
+    private var generation = 0
+    private var retryTimer: Timer?
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
     func start() {
-        guard !isRunning else { return }
+        guard !wantsRunning else { return }
+        wantsRunning = true
 
+        let center = NotificationCenter.default
+        observers.append((center, center.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in
+            self?.restart()
+        }))
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        observers.append((workspaceCenter, workspaceCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.restart()
+        }))
+
+        attemptStart()
+    }
+
+    func stop() {
+        guard wantsRunning else { return }
+        wantsRunning = false
+        for (center, token) in observers {
+            center.removeObserver(token)
+        }
+        observers.removeAll()
+        cancelRetry()
+        stopEngine()
+    }
+
+    // MARK: - Engine lifecycle
+
+    private func restart() {
+        guard wantsRunning else { return }
+        stopEngine()
+        attemptStart()
+    }
+
+    private func attemptStart() {
+        guard wantsRunning, !isRunning else { return }
+
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized:
+            startEngine()
+        case .notDetermined:
+            setIssue(.awaitingPermission)
+            guard !isRequestingAccess else { return }
+            isRequestingAccess = true
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.isRequestingAccess = false
+                    self.attemptStart()
+                }
+            }
+        case .denied, .restricted:
+            // The user may grant access in System Settings; keep checking.
+            setIssue(.permissionDenied)
+            scheduleRetry()
+        @unknown default:
+            setIssue(.permissionDenied)
+            scheduleRetry()
+        }
+    }
+
+    private func startEngine() {
         let input = engine.inputNode
         let format = input.inputFormat(forBus: 0)
-
-        guard format.sampleRate > 0 else {
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            setIssue(.noInputDevice)
+            scheduleRetry()
             return
         }
 
-        // Smaller buffer = more frequent callbacks for real-time feel (~11 ms at 48 kHz).
+        generation += 1
+        let currentGeneration = generation
+        let processor = TapProcessor()  // owned by the tap; only touched on the audio thread
         input.installTap(onBus: 0, bufferSize: 512, format: format) { [weak self] buffer, _ in
-            self?.processBuffer(buffer)
+            guard let (sample, time) = processor.process(buffer) else { return }
+            DispatchQueue.main.async {
+                guard let self, self.generation == currentGeneration else { return }
+                self.handle(raw: sample, at: time)
+            }
         }
+        tapInstalled = true
 
         do {
             try engine.start()
             isRunning = true
+            cancelRetry()
+            loadCalibrationForCurrentDevice()
+            classifier.reset()
+            issue = nil
+            volumeLevel = .green
+            level = 0
         } catch {
-            // e.g. no mic permission
+            input.removeTap(onBus: 0)
+            tapInstalled = false
+            setIssue(.engineFailed)
+            scheduleRetry()
         }
     }
 
-    func stop() {
-        guard isRunning else { return }
-        engine.inputNode.removeTap(onBus: 0)
+    private func stopEngine() {
+        generation += 1
+        if tapInstalled {
+            engine.inputNode.removeTap(onBus: 0)
+            tapInstalled = false
+        }
         engine.stop()
         isRunning = false
+        classifier.reset()
         level = 0
-        smoothedLevel = 0
-        envelopeLevel = 0
-        momentumSamples.removeAll()
-        lastMomentumSampleTime = 0
-        volumeLevel = .green
+        if calibrationRun != nil {
+            calibrationRun = nil
+            calibration = .failed("The microphone changed — please try again.")
+        }
     }
 
-    private func processBuffer(_ buffer: AVAudioPCMBuffer) {
-        let frameLength = Int(buffer.frameLength)
-        guard frameLength > 0 else { return }
+    private func setIssue(_ newIssue: MonitorIssue) {
+        // Set `issue` before `volumeLevel` so observers of either see a consistent state.
+        issue = newIssue
+        volumeLevel = .unavailable
+        level = 0
+    }
 
-        var rms: Float
-        if buffer.format.commonFormat == .pcmFormatFloat32, let channelData = buffer.floatChannelData?[0] {
-            var sum: Float = 0
-            for i in 0..<frameLength {
-                let s = channelData[i]
-                sum += s * s
-            }
-            rms = sqrt(sum / Float(frameLength))
-        } else if buffer.format.commonFormat == .pcmFormatInt16, let channelData = buffer.int16ChannelData?[0] {
-            var sum: Float = 0
-            for i in 0..<frameLength {
-                let s = Float(channelData[i]) / 32768.0
-                sum += s * s
-            }
-            rms = sqrt(sum / Float(frameLength))
-        } else {
+    private func scheduleRetry() {
+        guard retryTimer == nil else { return }
+        retryTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
+            self?.attemptStart()
+        }
+    }
+
+    private func cancelRetry() {
+        retryTimer?.invalidate()
+        retryTimer = nil
+    }
+
+    // MARK: - Calibration
+
+    /// Records ~8 s of normal speech and sets the gain so it lands in the green zone.
+    func startCalibration() {
+        guard isRunning else {
+            calibration = .failed(issue?.message ?? "Microphone unavailable")
             return
         }
+        calibrationRun = CalibrationRun()
+        calibration = .running(progress: 0)
+    }
 
-        // Gain: higher = bar and zones respond to quieter speech (tune to your mic/distance).
-        let gain: Float = 24.0
-        let normalized = min(1.0, rms * gain)
+    /// Clears a finished result (e.g. when the calibration window reopens).
+    func resetCalibrationState() {
+        if calibrationRun == nil { calibration = .idle }
+    }
 
-        // Smooth the raw input on the audio thread first.
-        smoothedLevel = smoothingFactor * normalized + (1 - smoothingFactor) * smoothedLevel
-        let smoothedSample = smoothedLevel
-
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.updateMomentumLevel(with: smoothedSample)
+    private func loadCalibrationForCurrentDevice() {
+        let device = AVCaptureDevice.default(for: .audio)
+        currentDeviceID = device?.uniqueID
+        inputDeviceName = device?.localizedName ?? "Microphone"
+        if let normal = CalibrationStore.normalLevel(forDevice: currentDeviceID) {
+            gain = Calibration.gain(forNormalLevel: normal)
+            isCalibratedForCurrentDevice = true
+        } else {
+            gain = CalibrationStore.lastNormalLevel.map(Calibration.gain(forNormalLevel:)) ?? CalibrationStore.defaultGain
+            isCalibratedForCurrentDevice = false
         }
     }
 
-    /// Feed smoothed level into momentum history; meter uses 5-second average.
-    /// Color uses a blend of envelope, momentum, and recent peak so it doesn't stay green.
-    private func updateMomentumLevel(with sample: Float) {
-        let now = CACurrentMediaTime()
-        if now - lastMomentumSampleTime >= momentumSampleInterval {
-            lastMomentumSampleTime = now
-            momentumSamples.append(sample)
-            let maxCount = Int(momentumWindowSeconds / momentumSampleInterval)
-            if momentumSamples.count > maxCount {
-                momentumSamples.removeFirst(momentumSamples.count - maxCount)
-            }
+    private func advanceCalibration(raw: Float, at time: TimeInterval) {
+        guard var run = calibrationRun else { return }
+        run.classifier.feed(sample: raw, at: time)
+        let start = run.startTime ?? time
+        run.startTime = start
+        let elapsed = time - start
+        if elapsed >= Calibration.warmup {
+            run.samples.append(run.classifier.classificationLevel)
         }
-        let averageLevel: Float
-        if momentumSamples.isEmpty {
-            averageLevel = sample
+
+        guard elapsed < Calibration.duration else {
+            calibrationRun = nil
+            finishCalibration(samples: run.samples)
+            return
+        }
+        let progress = elapsed / Calibration.duration
+        if progress - run.lastPublishedProgress >= 0.01 {
+            run.lastPublishedProgress = progress
+            calibration = .running(progress: progress)
+        }
+        calibrationRun = run
+    }
+
+    private func finishCalibration(samples: [Float]) {
+        guard let normal = Calibration.normalLevel(from: samples) else {
+            calibration = .failed("We couldn't hear you. Move closer to the mic and try again.")
+            return
+        }
+        gain = Calibration.gain(forNormalLevel: normal)
+        CalibrationStore.save(normalLevel: normal, forDevice: currentDeviceID)
+        isCalibratedForCurrentDevice = true
+        classifier.reset()
+        calibration = .succeeded
+    }
+
+    // MARK: - Classification (main thread)
+
+    /// `raw` is the noise-cleaned RMS before gain.
+    private func handle(raw: Float, at time: TimeInterval) {
+        advanceCalibration(raw: raw, at: time)
+        // Not clamped: loud input must be able to exceed the red threshold. The classifier clamps for display.
+        let sample = raw * gain
+        let newLevel = classifier.feed(sample: sample, at: time)
+        // Publish the color first so `level` observers read the matching color.
+        if newLevel != volumeLevel {
+            volumeLevel = newLevel
+        }
+        level = classifier.classificationLevel
+    }
+}
+
+/// Audio-thread state for one tap installation. Never touched from the main thread.
+/// Output is noise-cleaned RMS *before* gain; gain is applied on the main thread so calibration can see raw values.
+private final class TapProcessor {
+    /// Hum and rumble (mains, fans, appliances) live below this; speech energy is mostly above it.
+    private let highPassCutoff: Double = 150
+    /// Input smoothing time constant in seconds.
+    private let smoothingTime: Double = 0.025
+
+    private var filter: HighPassFilter?
+    private var filterSampleRate: Double = 0
+    private var noiseFloor = NoiseFloorTracker()
+    private var smoothedPower: Float = 0
+    /// Seconds of audio processed since this tap was installed (the classifier's clock).
+    private var streamTime: TimeInterval = 0
+
+    func process(_ buffer: AVAudioPCMBuffer) -> (Float, TimeInterval)? {
+        let frameLength = Int(buffer.frameLength)
+        let sampleRate = buffer.format.sampleRate
+        guard frameLength > 0, sampleRate > 0 else { return nil }
+
+        if filter == nil || filterSampleRate != sampleRate {
+            filter = HighPassFilter(cutoff: highPassCutoff, sampleRate: sampleRate)
+            filterSampleRate = sampleRate
+        }
+
+        var sum: Float = 0
+        if buffer.format.commonFormat == .pcmFormatFloat32, let channelData = buffer.floatChannelData?[0] {
+            for i in 0..<frameLength {
+                let s = filter!.process(channelData[i])
+                sum += s * s
+            }
+        } else if buffer.format.commonFormat == .pcmFormatInt16, let channelData = buffer.int16ChannelData?[0] {
+            for i in 0..<frameLength {
+                let s = filter!.process(Float(channelData[i]) / 32768.0)
+                sum += s * s
+            }
         } else {
-            averageLevel = momentumSamples.reduce(0, +) / Float(momentumSamples.count)
+            return nil
         }
-        level = averageLevel
+        let power = sum / Float(frameLength)
 
-        // Envelope gets quick rise for responsiveness and slower release for stability.
-        let envelopeFactor = sample > envelopeLevel ? attackFactor : releaseFactor
-        envelopeLevel = envelopeFactor * sample + (1 - envelopeFactor) * envelopeLevel
-
-        // Keep recent peaks relevant so speaking up can leave green even with momentum averaging.
-        let peakCount = max(1, Int(peakWindowSeconds / momentumSampleInterval))
-        let recentPeak = momentumSamples.suffix(peakCount).max() ?? sample
-
-        // Blend metrics to keep momentum while preserving loudness memory through brief pauses.
-        let classificationLevel = max(envelopeLevel, (0.40 * averageLevel) + (0.60 * recentPeak))
-        switch volumeLevel {
-        case .green:
-            if classificationLevel >= redEnterThreshold {
-                volumeLevel = .red
-            } else if classificationLevel >= orangeEnterThreshold {
-                volumeLevel = .orange
-            }
-        case .orange:
-            if classificationLevel >= redEnterThreshold {
-                volumeLevel = .red
-            } else if classificationLevel < orangeExitThreshold {
-                volumeLevel = .green
-            }
-        case .red:
-            if classificationLevel < redExitThreshold {
-                volumeLevel = classificationLevel >= orangeExitThreshold ? .orange : .green
-            }
-        }
+        let dt = Double(frameLength) / sampleRate
+        let alpha = Float(1 - exp(-dt / smoothingTime))
+        smoothedPower += alpha * (power - smoothedPower)
+        streamTime += dt
+        let cleaned = noiseFloor.clean(power: smoothedPower, dt: dt)
+        return (cleaned, streamTime)
     }
 }
