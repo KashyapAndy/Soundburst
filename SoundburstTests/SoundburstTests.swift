@@ -285,3 +285,62 @@ struct SpikeTests {
         #expect(firstOrange < 1.0)
     }
 }
+
+struct DailyStatsTests {
+
+    @Test func silenceIsNotCounted() {
+        var s = DailyStats()
+        s.record(level: .green, loudness: 0.01, speakerAudioActive: false, dt: 1)
+        #expect(s.speaking == 0 && s.speakerAudio == 0)
+    }
+
+    @Test func talkingIsCountedByColor() {
+        var s = DailyStats()
+        s.record(level: .green, loudness: 0.2, speakerAudioActive: false, dt: 3)
+        s.record(level: .orange, loudness: 0.4, speakerAudioActive: false, dt: 2)
+        s.record(level: .red, loudness: 0.8, speakerAudioActive: false, dt: 1)
+        s.record(level: .unavailable, loudness: 0.8, speakerAudioActive: false, dt: 5)
+        #expect(s.green == 3 && s.orange == 2 && s.red == 1)
+        #expect(s.speaking == 6)
+        #expect(abs(s.share(of: s.green) - 0.5) < 1e-9)
+    }
+
+    @Test func soundDuringSpeakerPlaybackGoesToItsOwnBucket() {
+        var s = DailyStats()
+        s.record(level: .red, loudness: 0.8, speakerAudioActive: true, dt: 4)
+        #expect(s.speakerAudio == 4)
+        #expect(s.speaking == 0)
+    }
+
+    @Test func quipReflectsTheDay() {
+        #expect(DailyStats().quip.contains("Quiet"))
+        #expect(DailyStats(green: 950, orange: 50, red: 0).quip.contains("Library"))
+        #expect(DailyStats(green: 600, orange: 100, red: 300).quip.contains("overtime"))
+        #expect(DailyStats(green: 700, orange: 200, red: 100).quip.contains("loud moments"))
+        #expect(DailyStats(green: 850, orange: 150, red: 0).quip.contains("Mostly"))
+    }
+
+    @Test func storeRoundTripsAndPrunesOldDays() throws {
+        let suite = "SoundburstTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let stats = DailyStats(green: 10, orange: 5, red: 1, speakerAudio: 2)
+        DailyStatsStore.save(stats, day: "2026-11-28", defaults: defaults)
+        #expect(DailyStatsStore.load(day: "2026-11-28", defaults: defaults) == stats)
+        #expect(DailyStatsStore.load(day: "2026-11-27", defaults: defaults) == DailyStats())
+
+        for day in 1...70 {
+            DailyStatsStore.save(stats, day: String(format: "2026-01-%02d", day), defaults: defaults)
+        }
+        #expect(DailyStatsStore.load(day: "2026-01-01", defaults: defaults) == DailyStats())
+        #expect(DailyStatsStore.load(day: "2026-11-28", defaults: defaults) == stats)
+    }
+
+    @Test func dayKeyIsLocalCalendarDate() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let date = Date(timeIntervalSince1970: 1_794_970_000)  // 18:46 on 2026-11-17 in LA, already 11-18 in UTC
+        #expect(DailyStatsStore.dayKey(for: date, calendar: calendar) == "2026-11-17")
+    }
+}

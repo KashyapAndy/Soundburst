@@ -61,6 +61,17 @@ final class AudioLevelMonitor: ObservableObject {
     @Published private(set) var preferredInputUID: String? = UserDefaults.standard.string(forKey: preferredInputKey)
     private var deviceObserver: AudioDevices.Observer?
 
+    /// Today's totals, published about once a second.
+    @Published private(set) var today = DailyStats()
+    /// Audio is playing through speakers the mic can hear; readings may include it.
+    @Published private(set) var speakerAudioActive = false
+    private var todayKey = DailyStatsStore.dayKey(for: Date())
+    /// Accumulated every audio block; copied to `today` by the 1 Hz activity tick.
+    private var pendingStats = DailyStats()
+    private var lastStatsTime: TimeInterval?
+    private var activityTimer: Timer?
+    private var ticksSinceSave = 0
+
     private struct CalibrationRun {
         var classifier = LevelClassifier()
         var startTime: TimeInterval?
@@ -100,6 +111,16 @@ final class AudioLevelMonitor: ObservableObject {
             self?.restart()
         }))
 
+        todayKey = DailyStatsStore.dayKey(for: Date())
+        pendingStats = DailyStatsStore.load(day: todayKey)
+        today = pendingStats
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.activityTick()
+        }
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        activityTimer = timer
+
         attemptStart()
     }
 
@@ -112,8 +133,33 @@ final class AudioLevelMonitor: ObservableObject {
         observers.removeAll()
         deviceObserver?.invalidate()
         deviceObserver = nil
+        activityTimer?.invalidate()
+        activityTimer = nil
         cancelRetry()
         stopEngine()
+        DailyStatsStore.save(pendingStats, day: todayKey)
+    }
+
+    // MARK: - Daily stats and speaker activity (1 Hz)
+
+    private func activityTick() {
+        let speakers = OutputActivity.speakerAudioActive()
+        if speakers != speakerAudioActive { speakerAudioActive = speakers }
+
+        let key = DailyStatsStore.dayKey(for: Date())
+        if key != todayKey {
+            // Midnight: close out yesterday and start fresh.
+            DailyStatsStore.save(pendingStats, day: todayKey)
+            todayKey = key
+            pendingStats = DailyStats()
+        }
+        if pendingStats != today { today = pendingStats }
+
+        ticksSinceSave += 1
+        if ticksSinceSave >= 15 {
+            ticksSinceSave = 0
+            DailyStatsStore.save(pendingStats, day: todayKey)
+        }
     }
 
     // MARK: - Input device selection
@@ -240,6 +286,7 @@ final class AudioLevelMonitor: ObservableObject {
         isRunning = false
         classifier.reset()
         level = 0
+        lastStatsTime = nil
         if calibrationRun != nil {
             calibrationRun = nil
             calibration = .failed("The microphone changed — please try again.")
@@ -343,6 +390,16 @@ final class AudioLevelMonitor: ObservableObject {
             volumeLevel = newLevel
         }
         level = classifier.classificationLevel
+
+        if let last = lastStatsTime {
+            pendingStats.record(
+                level: newLevel,
+                loudness: classifier.classificationLevel,
+                speakerAudioActive: speakerAudioActive,
+                dt: min(max(time - last, 0), 0.5)
+            )
+        }
+        lastStatsTime = time
     }
 }
 
