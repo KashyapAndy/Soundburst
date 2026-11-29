@@ -10,7 +10,7 @@ import Combine
 import ServiceManagement
 import SwiftUI
 
-final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
+final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem?
     private var statusMenuItem: NSMenuItem?
     private var openSettingsItem: NSMenuItem?
@@ -192,7 +192,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
 
     @objc private func showLevelWindow() {
         if levelWindow == nil {
-            levelWindow = Self.makeWindow(title: "Speaking level", rootView: LevelMeterView(monitor: monitor))
+            levelWindow = makeWindow(title: "Speaking level", rootView: LevelMeterView(monitor: monitor))
         }
         Self.bringToFront(levelWindow)
     }
@@ -231,7 +231,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         }
         // On first run there's no close button: "Continue" is the only way forward,
         // so the monitor can't be left unstarted.
-        welcomeWindow = Self.makeWindow(
+        welcomeWindow = makeWindow(
             title: firstRun ? "Welcome" : "Privacy & Tips",
             rootView: view,
             closable: !firstRun
@@ -241,7 +241,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
 
     @objc private func showReportWindow() {
         if reportWindow == nil {
-            reportWindow = Self.makeWindow(title: "Today's Report", rootView: DailyReportView(monitor: monitor))
+            reportWindow = makeWindow(title: "Today's Report", rootView: DailyReportView(monitor: monitor))
         }
         Self.bringToFront(reportWindow)
     }
@@ -252,12 +252,12 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
             let view = CalibrationView(monitor: monitor) { [weak self] in
                 self?.calibrationWindow?.close()
             }
-            calibrationWindow = Self.makeWindow(title: "Calibrate Soundburst", rootView: view)
+            calibrationWindow = makeWindow(title: "Calibrate Soundburst", rootView: view)
         }
         Self.bringToFront(calibrationWindow)
     }
 
-    private static func makeWindow<Content: View>(title: String, rootView: Content, closable: Bool = true) -> NSWindow {
+    private func makeWindow<Content: View>(title: String, rootView: Content, closable: Bool = true) -> NSWindow {
         let hosting = NSHostingView(rootView: rootView)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
@@ -268,8 +268,21 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         window.title = title
         window.contentView = hosting
         window.isReleasedWhenClosed = false
+        window.delegate = self
         window.center()
         return window
+    }
+
+    /// A closed window's SwiftUI view would otherwise keep observing the monitor and redrawing
+    /// in the background. Tear it down and drop our reference so it's freed; menu items recreate it.
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        window.contentView = nil
+        window.delegate = nil
+        if window === levelWindow { levelWindow = nil }
+        if window === reportWindow { reportWindow = nil }
+        if window === calibrationWindow { calibrationWindow = nil }
+        if window === welcomeWindow { welcomeWindow = nil }
     }
 
     private static func bringToFront(_ window: NSWindow?) {

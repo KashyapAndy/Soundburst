@@ -72,6 +72,10 @@ final class AudioLevelMonitor: ObservableObject {
     private var activityTimer: Timer?
     private var ticksSinceSave = 0
 
+    private static let levelPublishInterval: TimeInterval = 1.0 / 20.0
+    private static let levelPublishMinChange: Float = 0.005
+    private var lastLevelPublishTime: TimeInterval?
+
     private struct CalibrationRun {
         var classifier = LevelClassifier()
         var startTime: TimeInterval?
@@ -287,6 +291,7 @@ final class AudioLevelMonitor: ObservableObject {
         classifier.reset()
         level = 0
         lastStatsTime = nil
+        lastLevelPublishTime = nil
         if calibrationRun != nil {
             calibrationRun = nil
             calibration = .failed("The microphone changed — please try again.")
@@ -386,10 +391,18 @@ final class AudioLevelMonitor: ObservableObject {
         let sample = raw * gain
         let newLevel = classifier.feed(sample: sample, at: time)
         // Publish the color first so `level` observers read the matching color.
-        if newLevel != volumeLevel {
+        let colorChanged = newLevel != volumeLevel
+        if colorChanged {
             volumeLevel = newLevel
         }
-        level = classifier.classificationLevel
+        // Audio arrives ~94×/s, but every `level` change redraws any open window. Publish at most
+        // ~20×/s and only for visible changes; classification above still uses every buffer.
+        let newDisplayLevel = classifier.classificationLevel
+        let dueByTime = lastLevelPublishTime.map { time - $0 >= Self.levelPublishInterval } ?? true
+        if colorChanged || (dueByTime && abs(newDisplayLevel - level) >= Self.levelPublishMinChange) {
+            level = newDisplayLevel
+            lastLevelPublishTime = time
+        }
 
         if let last = lastStatsTime {
             pendingStats.record(
