@@ -53,7 +53,13 @@ final class AudioLevelMonitor: ObservableObject {
     private var classifier = LevelClassifier()
     /// Multiplies the noise-cleaned RMS into the 0...1 scale; set by calibration, per input device.
     private var gain: Float = CalibrationStore.defaultGain
-    private var currentDeviceID: String?
+    /// UID of the device actually being measured.
+    private(set) var currentDeviceID: String?
+
+    private static let preferredInputKey = "preferredInputDeviceUID"
+    /// The user's chosen input, or nil to follow the system default. Falls back to the default while unplugged.
+    @Published private(set) var preferredInputUID: String? = UserDefaults.standard.string(forKey: preferredInputKey)
+    private var deviceObserver: AudioDevices.Observer?
 
     private struct CalibrationRun {
         var classifier = LevelClassifier()
@@ -80,8 +86,13 @@ final class AudioLevelMonitor: ObservableObject {
         observers.append((center, center.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in
-            self?.restart()
+            // The engine stops itself on a real configuration change; ignore notifications while it still runs.
+            guard let self, !self.engine.isRunning else { return }
+            self.restart()
         }))
+        deviceObserver = AudioDevices.Observer { [weak self] in
+            self?.handleDeviceListChange()
+        }
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         observers.append((workspaceCenter, workspaceCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -99,8 +110,38 @@ final class AudioLevelMonitor: ObservableObject {
             center.removeObserver(token)
         }
         observers.removeAll()
+        deviceObserver?.invalidate()
+        deviceObserver = nil
         cancelRetry()
         stopEngine()
+    }
+
+    // MARK: - Input device selection
+
+    /// Choose an input device by UID, or nil to follow the system default.
+    func selectInput(uid: String?) {
+        guard uid != preferredInputUID else { return }
+        preferredInputUID = uid
+        UserDefaults.standard.set(uid, forKey: Self.preferredInputKey)
+        restart()
+    }
+
+    /// The preferred device if it's connected, otherwise the system default.
+    private func resolveInputDevice() -> AudioInputDevice? {
+        if let uid = preferredInputUID, let device = AudioDevices.inputDevice(withUID: uid) {
+            return device
+        }
+        return AudioDevices.defaultInputDevice()
+    }
+
+    /// Devices plugged / unplugged or the default input changed: switch if we're not on the right device.
+    private func handleDeviceListChange() {
+        guard wantsRunning else { return }
+        if isRunning {
+            if resolveInputDevice()?.uid != currentDeviceID { restart() }
+        } else {
+            attemptStart()
+        }
     }
 
     // MARK: - Engine lifecycle
@@ -139,7 +180,20 @@ final class AudioLevelMonitor: ObservableObject {
     }
 
     private func startEngine() {
+        guard let device = resolveInputDevice() else {
+            setIssue(.noInputDevice)
+            scheduleRetry()
+            return
+        }
         let input = engine.inputNode
+        // Always point the input unit at the resolved device explicitly; once set it no longer follows the default.
+        if let unit = input.audioUnit {
+            var deviceID = device.id
+            AudioUnitSetProperty(
+                unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                &deviceID, UInt32(MemoryLayout<AudioDeviceID>.size)
+            )
+        }
         let format = input.inputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
             setIssue(.noInputDevice)
@@ -163,7 +217,7 @@ final class AudioLevelMonitor: ObservableObject {
             try engine.start()
             isRunning = true
             cancelRetry()
-            loadCalibrationForCurrentDevice()
+            loadCalibration(for: device)
             classifier.reset()
             issue = nil
             volumeLevel = .green
@@ -228,10 +282,10 @@ final class AudioLevelMonitor: ObservableObject {
         if calibrationRun == nil { calibration = .idle }
     }
 
-    private func loadCalibrationForCurrentDevice() {
-        let device = AVCaptureDevice.default(for: .audio)
-        currentDeviceID = device?.uniqueID
-        inputDeviceName = device?.localizedName ?? "Microphone"
+    private func loadCalibration(for device: AudioInputDevice) {
+        // Core Audio UIDs match the AVCaptureDevice uniqueIDs used by earlier builds, so saved calibrations carry over.
+        currentDeviceID = device.uid
+        inputDeviceName = device.name
         if let normal = CalibrationStore.normalLevel(forDevice: currentDeviceID) {
             gain = Calibration.gain(forNormalLevel: normal)
             isCalibratedForCurrentDevice = true

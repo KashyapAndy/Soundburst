@@ -7,6 +7,7 @@
 
 import AppKit
 import Combine
+import ServiceManagement
 import SwiftUI
 
 final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
@@ -16,6 +17,8 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
     private let monitor = AudioLevelMonitor()
     private var cancellables = Set<AnyCancellable>()
     private var calibrationHintItem: NSMenuItem?
+    private let microphoneMenu = NSMenu()
+    private var launchAtLoginItem: NSMenuItem?
     private var menuIsOpen = false
     private var levelWindow: NSWindow?
     private var calibrationWindow: NSWindow?
@@ -64,6 +67,14 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         let calibrateItem = NSMenuItem(title: "Calibrate…", action: #selector(showCalibrationWindow), keyEquivalent: "")
         calibrateItem.target = self
         menu.addItem(calibrateItem)
+        let microphoneItem = NSMenuItem(title: "Microphone", action: nil, keyEquivalent: "")
+        microphoneItem.submenu = microphoneMenu
+        menu.addItem(microphoneItem)
+        menu.addItem(NSMenuItem.separator())
+        let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        loginItem.target = self
+        menu.addItem(loginItem)
+        launchAtLoginItem = loginItem
         menu.addItem(NSMenuItem.separator())
         let quitItem = NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
@@ -96,6 +107,8 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         let needsCalibration = monitor.issue == nil && !monitor.isCalibratedForCurrentDevice
         calibrationHintItem?.isHidden = !needsCalibration
         calibrationHintItem?.title = "Not calibrated for \(monitor.inputDeviceName)"
+        rebuildMicrophoneMenu()
+        launchAtLoginItem?.state = SMAppService.mainApp.status == .enabled ? .on : .off
         statusMenuItem?.title = Self.statusText(
             level: monitor.level, volume: monitor.volumeLevel, issue: monitor.issue
         )
@@ -187,6 +200,73 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         // Accessory (menu-bar-only) apps aren't brought forward automatically.
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: - Microphone selection
+
+    private func rebuildMicrophoneMenu() {
+        microphoneMenu.removeAllItems()
+        let preferred = monitor.preferredInputUID
+        let devices = AudioDevices.inputDevices()
+
+        let defaultName = AudioDevices.defaultInputDevice()?.name
+        let defaultItem = NSMenuItem(
+            title: defaultName.map { "System Default (\($0))" } ?? "System Default",
+            action: #selector(selectMicrophone(_:)), keyEquivalent: ""
+        )
+        defaultItem.target = self
+        defaultItem.representedObject = nil
+        defaultItem.state = preferred == nil ? .on : .off
+        microphoneMenu.addItem(defaultItem)
+        microphoneMenu.addItem(NSMenuItem.separator())
+
+        for device in devices {
+            let item = NSMenuItem(title: device.name, action: #selector(selectMicrophone(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = device.uid
+            item.state = device.uid == preferred ? .on : .off
+            microphoneMenu.addItem(item)
+        }
+
+        // A chosen mic that's unplugged: show it so the user knows why the default is in use.
+        if let preferred, !devices.contains(where: { $0.uid == preferred }) {
+            let missing = NSMenuItem(title: "Selected mic not connected — using default", action: nil, keyEquivalent: "")
+            missing.isEnabled = false
+            microphoneMenu.addItem(NSMenuItem.separator())
+            microphoneMenu.addItem(missing)
+        }
+    }
+
+    @objc private func selectMicrophone(_ sender: NSMenuItem) {
+        monitor.selectInput(uid: sender.representedObject as? String)
+    }
+
+    // MARK: - Launch at login
+
+    @objc private func toggleLaunchAtLogin() {
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled {
+                try service.unregister()
+            } else {
+                try service.register()
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Couldn't change Launch at Login"
+            alert.informativeText = "You can add Soundburst in System Settings → General → Login Items."
+            alert.addButton(withTitle: "Open Login Items")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn {
+                SMAppService.openSystemSettingsLoginItems()
+            }
+            return
+        }
+        if service.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        launchAtLoginItem?.state = service.status == .enabled ? .on : .off
     }
 
     @objc private func openMicrophoneSettings() {
