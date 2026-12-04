@@ -17,11 +17,17 @@ Gentle nudge when you get loud
 
 ## Promotional text [170]
 
-A calm dot in your menu bar that turns orange and red when you get loud on calls. Private by design: nothing is recorded or uploaded.
+Don't be the loud one on the call or in the open office. A calm dot in your menu bar turns orange and red when you get loud. Nothing is recorded or uploaded.
 
 ## Description [4000]
 
-Long days of calls are hard on your voice, and it's easy to get louder without noticing. Soundburst sits in your menu bar and shows how loud you're speaking, at a glance, without interrupting your work.
+Video calls, meetings, open offices: it's easy to get louder than you mean to, and long days of talking are hard on your voice. Soundburst sits in your menu bar and shows how loud you're speaking, at a glance, without interrupting your work.
+
+BUILT FOR
+• Remote and hybrid workers on back-to-back video calls
+• Open offices and shared rooms, where you don't want to be the loud one
+• Anyone who talks for a living: sales, support, teaching, coaching
+• Long streams and podcasts, as a gentle check on your voice
 
 GREEN, ORANGE, RED
 The dot stays green while you're speaking comfortably, turns orange when you're getting loud, and red when you're too loud. Short pauses and full stops don't make it flicker, and it steps back down through orange when you ease off.
@@ -38,8 +44,8 @@ See how much of your talking time today was comfortable, loud or too loud, with 
 PRIVATE BY DESIGN
 Soundburst only measures loudness. It never records, saves or uploads audio, has no accounts or analytics, and doesn't have permission to connect to the internet.
 
-WORKS WITH ANY CALL APP
-Soundburst listens to your microphone directly, so it works alongside any app that uses it, without plugins.
+WORKS WITH ANY CALL OR MEETING APP
+Soundburst listens to your microphone directly, so it works alongside any video-call, meeting or streaming app, without plugins or setup in those apps.
 
 MORE
 • Choose which microphone to use, or follow the system default
@@ -52,7 +58,7 @@ Soundburst is not a medical device and does not diagnose or treat any condition.
 
 ## Keywords [100]
 
-voice,volume,loud,microphone,mic,level,meter,calls,meetings,speaking,decibel,strain,quiet,menubar
+voice,volume,loud,mic,meter,calls,meetings,office,remote,work,speaking,strain,quiet,stream,menubar
 
 ## URLs
 
