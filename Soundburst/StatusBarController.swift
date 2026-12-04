@@ -158,7 +158,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
         // First time the mic is live and the user has never calibrated: offer it once.
         if volume != .unavailable, !didOfferCalibration, !monitor.hasEverCalibrated {
             didOfferCalibration = true
-            DispatchQueue.main.async { [weak self] in self?.showCalibrationWindow() }
+            DispatchQueue.main.async { [weak self] in self?.presentCalibration(onboarding: true) }
         }
     }
 
@@ -257,7 +257,11 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
             rootView: view,
             closable: !firstRun
         )
-        Self.bringToFront(welcomeWindow)
+        if firstRun {
+            Self.presentForOnboarding(welcomeWindow)
+        } else {
+            Self.bringToFront(welcomeWindow)
+        }
     }
 
     @objc private func showReportWindow() {
@@ -268,6 +272,11 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
     }
 
     @objc private func showCalibrationWindow() {
+        presentCalibration(onboarding: false)
+    }
+
+    /// `onboarding`: offered automatically right after first setup, so it floats like the welcome window.
+    private func presentCalibration(onboarding: Bool) {
         monitor.resetCalibrationState()
         if calibrationWindow == nil {
             let view = CalibrationView(monitor: monitor) { [weak self] in
@@ -275,7 +284,12 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
             }
             calibrationWindow = makeWindow(title: "Calibrate Soundburst", rootView: view)
         }
-        Self.bringToFront(calibrationWindow)
+        if onboarding {
+            Self.presentForOnboarding(calibrationWindow)
+        } else {
+            calibrationWindow?.level = .normal
+            Self.bringToFront(calibrationWindow)
+        }
     }
 
     private func makeWindow<Content: View>(title: String, rootView: Content, closable: Bool = true) -> NSWindow {
@@ -315,6 +329,24 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
             NSApp.activate()
             window.orderFrontRegardless()
             window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    /// First-run windows (welcome, then calibration) are the only cue a new user gets from an app with
+    /// no Dock icon, but the app that launched Soundburst (Finder, TestFlight) finishes activating a
+    /// moment later and lands on top. Float them above normal windows until the user finishes them,
+    /// and raise them again once the launch has settled.
+    private static func presentForOnboarding(_ window: NSWindow?) {
+        guard let window else { return }
+        window.level = .floating
+        bringToFront(window)
+        for delay in [0.6, 1.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard window.isVisible else { return }
+                NSApp.activate()
+                window.orderFrontRegardless()
+                window.makeKeyAndOrderFront(nil)
+            }
         }
     }
 
