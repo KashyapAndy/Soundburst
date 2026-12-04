@@ -10,10 +10,11 @@ import Combine
 import ServiceManagement
 import SwiftUI
 
-final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
+final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem?
     private var statusMenuItem: NSMenuItem?
     private var openSettingsItem: NSMenuItem?
+    private var finishSetupItem: NSMenuItem?
     private let monitor = AudioLevelMonitor()
     private var cancellables = Set<AnyCancellable>()
     private var calibrationHintItem: NSMenuItem?
@@ -58,6 +59,12 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         settingsItem.isHidden = true
         menu.addItem(settingsItem)
         openSettingsItem = settingsItem
+        // Before the welcome window's Continue, nothing listens yet: offer a way back to it.
+        let setupItem = NSMenuItem(title: "Finish Setup…", action: #selector(finishSetup), keyEquivalent: "")
+        setupItem.target = self
+        setupItem.isHidden = WelcomeStore.hasSeenWelcome
+        menu.addItem(setupItem)
+        finishSetupItem = setupItem
         let hintItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         hintItem.isEnabled = false
         hintItem.isHidden = true
@@ -126,6 +133,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         menuIsOpen = true
+        finishSetupItem?.isHidden = WelcomeStore.hasSeenWelcome
         let needsCalibration = monitor.issue == nil && !monitor.isCalibratedForCurrentDevice
         calibrationHintItem?.isHidden = !needsCalibration
         calibrationHintItem?.title = "Not calibrated for \(monitor.inputDeviceName)"
@@ -160,7 +168,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         case .green:       return "● Green — Comfortable (\(pct)%)"
         case .orange:      return "● Orange — Getting loud (\(pct)%)"
         case .red:         return "● Red — Too loud (\(pct)%)"
-        case .unavailable: return "● \(issue?.message ?? "Microphone unavailable")"
+        case .unavailable: return "● \(unavailableMessage(issue))"
         }
     }
 
@@ -169,8 +177,21 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         case .green:       return "Comfortable"
         case .orange:      return "Getting loud"
         case .red:         return "Too loud — ease off"
-        case .unavailable: return issue?.message ?? "Microphone unavailable"
+        case .unavailable: return unavailableMessage(issue)
         }
+    }
+
+    /// Before the first-run welcome is finished the microphone hasn't been requested yet,
+    /// so "Waiting for microphone access" would send people looking for a prompt that isn't there.
+    private static func unavailableMessage(_ issue: MonitorIssue?) -> String {
+        if issue == .awaitingPermission && !WelcomeStore.hasSeenWelcome {
+            return "Click Finish Setup to start"
+        }
+        return issue?.message ?? "Microphone unavailable"
+    }
+
+    @objc private func finishSetup() {
+        showWelcomeWindow(firstRun: true)
     }
 
     func tearDown() {
@@ -192,7 +213,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
 
     @objc private func showLevelWindow() {
         if levelWindow == nil {
-            levelWindow = Self.makeWindow(title: "Speaking level", rootView: LevelMeterView(monitor: monitor))
+            levelWindow = makeWindow(title: "Speaking level", rootView: LevelMeterView(monitor: monitor))
         }
         Self.bringToFront(levelWindow)
     }
@@ -231,7 +252,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         }
         // On first run there's no close button: "Continue" is the only way forward,
         // so the monitor can't be left unstarted.
-        welcomeWindow = Self.makeWindow(
+        welcomeWindow = makeWindow(
             title: firstRun ? "Welcome" : "Privacy & Tips",
             rootView: view,
             closable: !firstRun
@@ -241,7 +262,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
 
     @objc private func showReportWindow() {
         if reportWindow == nil {
-            reportWindow = Self.makeWindow(title: "Today's Report", rootView: DailyReportView(monitor: monitor))
+            reportWindow = makeWindow(title: "Today's Report", rootView: DailyReportView(monitor: monitor))
         }
         Self.bringToFront(reportWindow)
     }
@@ -252,12 +273,12 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
             let view = CalibrationView(monitor: monitor) { [weak self] in
                 self?.calibrationWindow?.close()
             }
-            calibrationWindow = Self.makeWindow(title: "Calibrate Soundburst", rootView: view)
+            calibrationWindow = makeWindow(title: "Calibrate Soundburst", rootView: view)
         }
         Self.bringToFront(calibrationWindow)
     }
 
-    private static func makeWindow<Content: View>(title: String, rootView: Content, closable: Bool = true) -> NSWindow {
+    private func makeWindow<Content: View>(title: String, rootView: Content, closable: Bool = true) -> NSWindow {
         let hosting = NSHostingView(rootView: rootView)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
@@ -268,14 +289,33 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate {
         window.title = title
         window.contentView = hosting
         window.isReleasedWhenClosed = false
+        window.delegate = self
         window.center()
         return window
     }
 
+    /// A closed window's SwiftUI view would otherwise keep observing the monitor and redrawing
+    /// in the background. Tear it down and drop our reference so it's freed; menu items recreate it.
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        window.contentView = nil
+        window.delegate = nil
+        if window === levelWindow { levelWindow = nil }
+        if window === reportWindow { reportWindow = nil }
+        if window === calibrationWindow { calibrationWindow = nil }
+        if window === welcomeWindow { welcomeWindow = nil }
+    }
+
+    /// Menu-bar-only apps aren't brought forward automatically, and on macOS 14+ `NSApp.activate()`
+    /// is only a request that the system can decline (often while the menu is still closing).
+    /// So: wait for the menu to close, force the window above other apps' windows, then make it key.
     private static func bringToFront(_ window: NSWindow?) {
-        // Accessory (menu-bar-only) apps aren't brought forward automatically.
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+        guard let window else { return }
+        DispatchQueue.main.async {
+            NSApp.activate()
+            window.orderFrontRegardless()
+            window.makeKeyAndOrderFront(nil)
+        }
     }
 
     // MARK: - Microphone selection
