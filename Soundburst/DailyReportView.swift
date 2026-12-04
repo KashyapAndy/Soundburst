@@ -92,8 +92,15 @@ struct DailyReportView: View {
         .font(.callout)
     }
 
+    /// Under 10 minutes, show seconds so small amounts are visible ("52s", "4m 20s");
+    /// from 10 minutes on, hours and minutes ("12m", "1h 12m").
     static func duration(_ seconds: TimeInterval) -> String {
-        if seconds < 60 { return seconds < 1 ? "0 min" : "<1 min" }
+        let whole = max(0, Int(seconds))
+        if whole < 60 { return "\(whole)s" }
+        if whole < 600 {
+            let minutes = whole / 60, rest = whole % 60
+            return rest == 0 ? "\(minutes)m" : "\(minutes)m \(rest)s"
+        }
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = [.hour, .minute]
         formatter.unitsStyle = .abbreviated

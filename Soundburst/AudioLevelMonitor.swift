@@ -65,9 +65,11 @@ final class AudioLevelMonitor: ObservableObject {
     @Published private(set) var today = DailyStats()
     /// Audio is playing through speakers the mic can hear; readings may include it.
     @Published private(set) var speakerAudioActive = false
-    private var todayKey = DailyStatsStore.dayKey(for: Date())
-    /// Accumulated every audio block; copied to `today` by the 1 Hz activity tick.
-    private var pendingStats = DailyStats()
+    /// Hourly history, recorded every audio block and saved to usage.json.
+    private var history = UsageHistory()
+    /// Local day / hour the current audio is filed under; refreshed by the 1 Hz tick.
+    private var dayKey = UsageHistory.dayKey(for: Date())
+    private var hourKey = UsageHistory.hourKey(for: Date())
     private var lastStatsTime: TimeInterval?
     private var activityTimer: Timer?
     private var ticksSinceSave = 0
@@ -115,9 +117,7 @@ final class AudioLevelMonitor: ObservableObject {
             self?.restart()
         }))
 
-        todayKey = DailyStatsStore.dayKey(for: Date())
-        pendingStats = DailyStatsStore.load(day: todayKey)
-        today = pendingStats
+        loadHistory()
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.activityTick()
         }
@@ -141,28 +141,50 @@ final class AudioLevelMonitor: ObservableObject {
         activityTimer = nil
         cancelRetry()
         stopEngine()
-        DailyStatsStore.save(pendingStats, day: todayKey)
+        saveHistory()
     }
 
-    // MARK: - Daily stats and speaker activity (1 Hz)
+    // MARK: - Usage history and speaker activity (1 Hz)
+
+    private func loadHistory() {
+        history = UsageStore.load()
+        // Earlier 1.0 builds kept daily totals in UserDefaults: carry them over once.
+        if UsageStore.importLegacyDailyTotals(into: &history) {
+            if (try? UsageStore.save(history)) != nil { UsageStore.removeLegacyDailyTotals() }
+        }
+        history.prune()
+        refreshClock()
+        today = history.total(for: dayKey)
+    }
+
+    private func saveHistory() {
+        try? UsageStore.save(history)
+    }
+
+    private func refreshClock() {
+        let now = Date()
+        dayKey = UsageHistory.dayKey(for: now)
+        hourKey = UsageHistory.hourKey(for: now)
+    }
 
     private func activityTick() {
         let speakers = OutputActivity.speakerAudioActive()
         if speakers != speakerAudioActive { speakerAudioActive = speakers }
 
-        let key = DailyStatsStore.dayKey(for: Date())
-        if key != todayKey {
-            // Midnight: close out yesterday and start fresh.
-            DailyStatsStore.save(pendingStats, day: todayKey)
-            todayKey = key
-            pendingStats = DailyStats()
+        let previousDay = dayKey
+        refreshClock()
+        if dayKey != previousDay {
+            // Midnight: close out yesterday on disk; today starts from zero.
+            history.prune()
+            saveHistory()
         }
-        if pendingStats != today { today = pendingStats }
+        let total = history.total(for: dayKey)
+        if total != today { today = total }
 
         ticksSinceSave += 1
         if ticksSinceSave >= 15 {
             ticksSinceSave = 0
-            DailyStatsStore.save(pendingStats, day: todayKey)
+            saveHistory()
         }
     }
 
@@ -405,11 +427,13 @@ final class AudioLevelMonitor: ObservableObject {
         }
 
         if let last = lastStatsTime {
-            pendingStats.record(
+            history.record(
                 level: newLevel,
                 loudness: classifier.classificationLevel,
                 speakerAudioActive: speakerAudioActive,
-                dt: min(max(time - last, 0), 0.5)
+                dt: min(max(time - last, 0), 0.5),
+                day: dayKey,
+                hour: hourKey
             )
         }
         lastStatsTime = time

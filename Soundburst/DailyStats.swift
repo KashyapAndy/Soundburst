@@ -2,9 +2,9 @@
 //  DailyStats.swift
 //  Soundburst
 //
-//  Per-day totals: time spent green / orange / red while the mic heard sound,
-//  plus time that couldn't be attributed because speakers were playing.
-//  Stored locally in UserDefaults; nothing leaves the Mac.
+//  Totals for a span of time (an hour, a day): time spent green / orange / red
+//  while the mic heard sound, plus time that couldn't be attributed because
+//  speakers were playing. Stored by UsageStore; nothing leaves the Mac.
 //
 
 import Foundation
@@ -35,6 +35,13 @@ struct DailyStats: Codable, Equatable {
         }
     }
 
+    mutating func add(_ other: DailyStats) {
+        green += other.green
+        orange += other.orange
+        red += other.red
+        speakerAudio += other.speakerAudio
+    }
+
     func share(of time: TimeInterval) -> Double {
         speaking > 0 ? time / speaking : 0
     }
@@ -55,35 +62,5 @@ struct DailyStats: Codable, Equatable {
             return "Smooth and steady. Library-approved."
         }
         return "Mostly comfortable. Nicely done."
-    }
-}
-
-enum DailyStatsStore {
-    private static let key = "dailyStats"
-    /// How many days of history to keep.
-    private static let retainedDays = 60
-
-    static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
-
-    static func load(day: String, defaults: UserDefaults = .standard) -> DailyStats {
-        guard let all = defaults.dictionary(forKey: key) as? [String: Data],
-              let data = all[day],
-              let stats = try? JSONDecoder().decode(DailyStats.self, from: data) else { return DailyStats() }
-        return stats
-    }
-
-    static func save(_ stats: DailyStats, day: String, defaults: UserDefaults = .standard) {
-        var all = defaults.dictionary(forKey: key) as? [String: Data] ?? [:]
-        guard let data = try? JSONEncoder().encode(stats) else { return }
-        all[day] = data
-        // Day keys sort chronologically; drop the oldest beyond the retention window.
-        let excess = all.count - retainedDays
-        if excess > 0 {
-            for old in all.keys.sorted().prefix(excess) { all.removeValue(forKey: old) }
-        }
-        defaults.set(all, forKey: key)
     }
 }

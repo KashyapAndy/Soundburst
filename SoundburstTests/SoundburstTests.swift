@@ -320,27 +320,110 @@ struct DailyStatsTests {
         #expect(DailyStats(green: 850, orange: 150, red: 0).quip.contains("Mostly"))
     }
 
-    @Test func storeRoundTripsAndPrunesOldDays() throws {
+    @Test func dayAndHourKeysUseLocalTime() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let date = Date(timeIntervalSince1970: 1_794_970_000)  // 18:46 on 2026-11-17 in LA, already 11-18 in UTC
+        #expect(UsageHistory.dayKey(for: date, calendar: calendar) == "2026-11-17")
+        #expect(UsageHistory.hourKey(for: date, calendar: calendar) == "18")
+    }
+}
+
+struct UsageHistoryTests {
+
+    private func tempURL() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("SoundburstTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("usage.json")
+    }
+
+    @Test func recordsIntoHourBucketsAndTotalsByDay() {
+        var h = UsageHistory()
+        h.record(level: .green, loudness: 0.2, speakerAudioActive: false, dt: 30, day: "2026-12-04", hour: "09")
+        h.record(level: .red, loudness: 0.8, speakerAudioActive: false, dt: 10, day: "2026-12-04", hour: "09")
+        h.record(level: .orange, loudness: 0.4, speakerAudioActive: false, dt: 20, day: "2026-12-04", hour: "14")
+        h.record(level: .green, loudness: 0.2, speakerAudioActive: true, dt: 5, day: "2026-12-04", hour: "14")
+        h.record(level: .green, loudness: 0.01, speakerAudioActive: false, dt: 99, day: "2026-12-04", hour: "14")  // silence
+
+        #expect(h.days["2026-12-04"]?.hours.keys.sorted() == ["09", "14"])
+        #expect(h.days["2026-12-04"]?.hours["09"] == DailyStats(green: 30, orange: 0, red: 10, speakerAudio: 0))
+        #expect(h.total(for: "2026-12-04") == DailyStats(green: 30, orange: 20, red: 10, speakerAudio: 5))
+        #expect(h.total(for: "2026-12-05") == DailyStats())
+    }
+
+    @Test func pruneKeepsTheMostRecentDays() {
+        var h = UsageHistory()
+        for d in 1...30 {
+            h.record(level: .green, loudness: 0.2, speakerAudioActive: false, dt: 1,
+                     day: String(format: "2026-11-%02d", d), hour: "10")
+        }
+        h.prune(keepingDays: 7)
+        #expect(h.days.count == 7)
+        #expect(h.days.keys.sorted().first == "2026-11-24")
+        #expect(h.days["2026-11-30"] != nil)
+    }
+
+    @Test func storeRoundTripsThroughJSONFile() throws {
+        let url = tempURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        #expect(UsageStore.load(from: url) == UsageHistory())  // missing file → empty
+
+        var h = UsageHistory()
+        h.record(level: .orange, loudness: 0.4, speakerAudioActive: false, dt: 12, day: "2026-12-04", hour: "15")
+        try UsageStore.save(h, to: url)
+        #expect(UsageStore.load(from: url) == h)
+
+        let json = try String(contentsOf: url, encoding: .utf8)
+        #expect(json.contains("\"version\":1"))
+        #expect(json.contains("\"15\""))
+    }
+
+    @Test func unreadableFileIsSetAsideNotOverwritten() throws {
+        let url = tempURL()
+        let dir = url.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: url)
+
+        #expect(UsageStore.load(from: url) == UsageHistory())
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        #expect(files.contains { $0.hasPrefix("usage-unreadable-") })
+        #expect(!files.contains("usage.json"))
+    }
+
+    @Test func importsLegacyDailyTotalsOnce() throws {
         let suite = "SoundburstTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        let stats = DailyStats(green: 10, orange: 5, red: 1, speakerAudio: 2)
-        DailyStatsStore.save(stats, day: "2026-11-28", defaults: defaults)
-        #expect(DailyStatsStore.load(day: "2026-11-28", defaults: defaults) == stats)
-        #expect(DailyStatsStore.load(day: "2026-11-27", defaults: defaults) == DailyStats())
+        let legacy = DailyStats(green: 100, orange: 20, red: 5, speakerAudio: 3)
+        defaults.set(["2026-12-03": try JSONEncoder().encode(legacy)], forKey: "dailyStats")
 
-        for day in 1...70 {
-            DailyStatsStore.save(stats, day: String(format: "2026-01-%02d", day), defaults: defaults)
-        }
-        #expect(DailyStatsStore.load(day: "2026-01-01", defaults: defaults) == DailyStats())
-        #expect(DailyStatsStore.load(day: "2026-11-28", defaults: defaults) == stats)
+        var h = UsageHistory()
+        h.record(level: .green, loudness: 0.2, speakerAudioActive: false, dt: 10, day: "2026-12-03", hour: "16")
+        #expect(UsageStore.importLegacyDailyTotals(into: &h, defaults: defaults))
+        #expect(h.total(for: "2026-12-03") == DailyStats(green: 110, orange: 20, red: 5, speakerAudio: 3))
+
+        // Importing again doesn't double-count.
+        #expect(!UsageStore.importLegacyDailyTotals(into: &h, defaults: defaults))
+        UsageStore.removeLegacyDailyTotals(defaults: defaults)
+        #expect(defaults.object(forKey: "dailyStats") == nil)
+    }
+}
+
+struct ReportFormattingTests {
+
+    @Test func showsSecondsUnderTenMinutes() {
+        #expect(DailyReportView.duration(0) == "0s")
+        #expect(DailyReportView.duration(0.7) == "0s")
+        #expect(DailyReportView.duration(52.9) == "52s")
+        #expect(DailyReportView.duration(60) == "1m")
+        #expect(DailyReportView.duration(260) == "4m 20s")
+        #expect(DailyReportView.duration(599) == "9m 59s")
     }
 
-    @Test func dayKeyIsLocalCalendarDate() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
-        let date = Date(timeIntervalSince1970: 1_794_970_000)  // 18:46 on 2026-11-17 in LA, already 11-18 in UTC
-        #expect(DailyStatsStore.dayKey(for: date, calendar: calendar) == "2026-11-17")
+    @Test func showsHoursAndMinutesFromTenMinutes() {
+        #expect(DailyReportView.duration(600) == "10m")
+        #expect(DailyReportView.duration(4_320) == "1h 12m")
     }
 }
