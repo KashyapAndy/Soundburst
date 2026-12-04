@@ -71,7 +71,7 @@ Answer "None" to every content question → rated 4+.
 
 ## Price
 
-Suggestion: one-time purchase. For reference, the closest competitor (QuietMic, sold outside the App Store) charges US$15/year or US$45 lifetime.
+**Free.** The goal is reach (downloads, ratings, a public showcase), not revenue. A free app needs no Paid Apps Agreement, bank or tax setup. A paid upgrade (for example history or trends) can be added later if it's ever worth it; free to paid later is harder than the reverse, so decide before adding one. For reference, the closest competitor (QuietMic, sold outside the App Store) charges US$15/year or US$45 lifetime.
 
 ## App Review notes [4000]
 
