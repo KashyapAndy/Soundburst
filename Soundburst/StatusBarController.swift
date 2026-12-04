@@ -14,6 +14,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
     private var statusItem: NSStatusItem?
     private var statusMenuItem: NSMenuItem?
     private var openSettingsItem: NSMenuItem?
+    private var finishSetupItem: NSMenuItem?
     private let monitor = AudioLevelMonitor()
     private var cancellables = Set<AnyCancellable>()
     private var calibrationHintItem: NSMenuItem?
@@ -58,6 +59,12 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
         settingsItem.isHidden = true
         menu.addItem(settingsItem)
         openSettingsItem = settingsItem
+        // Before the welcome window's Continue, nothing listens yet: offer a way back to it.
+        let setupItem = NSMenuItem(title: "Finish Setup…", action: #selector(finishSetup), keyEquivalent: "")
+        setupItem.target = self
+        setupItem.isHidden = WelcomeStore.hasSeenWelcome
+        menu.addItem(setupItem)
+        finishSetupItem = setupItem
         let hintItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         hintItem.isEnabled = false
         hintItem.isHidden = true
@@ -126,6 +133,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
 
     func menuWillOpen(_ menu: NSMenu) {
         menuIsOpen = true
+        finishSetupItem?.isHidden = WelcomeStore.hasSeenWelcome
         let needsCalibration = monitor.issue == nil && !monitor.isCalibratedForCurrentDevice
         calibrationHintItem?.isHidden = !needsCalibration
         calibrationHintItem?.title = "Not calibrated for \(monitor.inputDeviceName)"
@@ -160,7 +168,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
         case .green:       return "● Green — Comfortable (\(pct)%)"
         case .orange:      return "● Orange — Getting loud (\(pct)%)"
         case .red:         return "● Red — Too loud (\(pct)%)"
-        case .unavailable: return "● \(issue?.message ?? "Microphone unavailable")"
+        case .unavailable: return "● \(unavailableMessage(issue))"
         }
     }
 
@@ -169,8 +177,21 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
         case .green:       return "Comfortable"
         case .orange:      return "Getting loud"
         case .red:         return "Too loud — ease off"
-        case .unavailable: return issue?.message ?? "Microphone unavailable"
+        case .unavailable: return unavailableMessage(issue)
         }
+    }
+
+    /// Before the first-run welcome is finished the microphone hasn't been requested yet,
+    /// so "Waiting for microphone access" would send people looking for a prompt that isn't there.
+    private static func unavailableMessage(_ issue: MonitorIssue?) -> String {
+        if issue == .awaitingPermission && !WelcomeStore.hasSeenWelcome {
+            return "Click Finish Setup to start"
+        }
+        return issue?.message ?? "Microphone unavailable"
+    }
+
+    @objc private func finishSetup() {
+        showWelcomeWindow(firstRun: true)
     }
 
     func tearDown() {
