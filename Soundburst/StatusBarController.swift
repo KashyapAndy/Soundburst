@@ -234,6 +234,12 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
         )
         NSApp.activate()
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+        // The standard About panel isn't one of our windows, so find it and raise it the same way.
+        DispatchQueue.main.async {
+            // Our own windows are plain NSWindows; the About panel is the visible NSPanel.
+            let about = NSApp.windows.first { $0.isVisible && $0 is NSPanel }
+            Self.bringToFront(about)
+        }
     }
 
     @objc private func showPrivacyAndTips() {
@@ -323,12 +329,23 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
     /// Menu-bar-only apps aren't brought forward automatically, and on macOS 14+ `NSApp.activate()`
     /// is only a request that the system can decline (often while the menu is still closing).
     /// So: wait for the menu to close, force the window above other apps' windows, then make it key.
-    private static func bringToFront(_ window: NSWindow?) {
+    /// Activation can still be refused, and focus can snap back to the previous app as the menu
+    /// finishes closing, leaving the window behind. So the window is raised in the floating layer
+    /// (always above normal windows) and dropped back to the normal layer a moment later; it stays
+    /// on top of the stack, but can be put behind other apps as usual afterwards.
+    private static func bringToFront(_ window: NSWindow?, staysFloating: Bool = false) {
         guard let window else { return }
         DispatchQueue.main.async {
+            window.level = .floating
             NSApp.activate()
             window.orderFrontRegardless()
             window.makeKeyAndOrderFront(nil)
+            guard !staysFloating else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                guard window.isVisible, window.level == .floating else { return }
+                window.level = .normal
+                window.orderFrontRegardless()
+            }
         }
     }
 
@@ -339,7 +356,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
     private static func presentForOnboarding(_ window: NSWindow?) {
         guard let window else { return }
         window.level = .floating
-        bringToFront(window)
+        bringToFront(window, staysFloating: true)
         for delay in [0.6, 1.5] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                 guard window.isVisible else { return }
@@ -406,6 +423,8 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
             alert.addButton(withTitle: "Open Login Items")
             alert.addButton(withTitle: "Cancel")
             NSApp.activate()
+            // A modal alert behind other apps would block Soundburst invisibly; keep it on top.
+            alert.window.level = .floating
             if alert.runModal() == .alertFirstButtonReturn {
                 SMAppService.openSystemSettingsLoginItems()
             }
