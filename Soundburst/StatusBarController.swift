@@ -285,10 +285,16 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
         if window === welcomeWindow { welcomeWindow = nil }
     }
 
+    /// Menu-bar-only apps aren't brought forward automatically, and on macOS 14+ `NSApp.activate()`
+    /// is only a request that the system can decline (often while the menu is still closing).
+    /// So: wait for the menu to close, force the window above other apps' windows, then make it key.
     private static func bringToFront(_ window: NSWindow?) {
-        // Accessory (menu-bar-only) apps aren't brought forward automatically.
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+        guard let window else { return }
+        DispatchQueue.main.async {
+            NSApp.activate()
+            window.orderFrontRegardless()
+            window.makeKeyAndOrderFront(nil)
+        }
     }
 
     // MARK: - Microphone selection
