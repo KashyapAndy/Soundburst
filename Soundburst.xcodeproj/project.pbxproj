@@ -414,7 +414,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Anirudh Kashyap";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Soundburst measures how loud you're speaking in the room so you can avoid straining your voice. Audio is never recorded or sent anywhere.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Soundburst measures how loud you're speaking in the room so you can avoid straining your voice on calls. Audio is never recorded or sent anywhere.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -450,7 +450,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Anirudh Kashyap";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Soundburst measures how loud you're speaking in the room so you can avoid straining your voice. Audio is never recorded or sent anywhere.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Soundburst measures how loud you're speaking in the room so you can avoid straining your voice on calls. Audio is never recorded or sent anywhere.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
