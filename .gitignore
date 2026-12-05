@@ -17,3 +17,9 @@ xcuserdata/
 
 # macOS
 .DS_Store
+
+# Raw screenshot captures (the committed PNGs in AppStore/Screenshots/appstore are made from these)
+AppStore/Screenshots/*.heic
+
+# Xcode Cloud setup files (not used)
+Soundburst.xcodeproj/xcshareddata/xcodecloud/
