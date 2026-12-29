@@ -47,13 +47,21 @@ struct DailyStats: Codable, Equatable {
     }
 
     /// A one-liner for the report.
-    var quip: String {
+    func quip(for period: ReportPeriod = .today) -> String {
+        let span: String
+        switch period {
+        case .today: span = "day"
+        case .week:  span = "week"
+        case .month: span = "month"
+        case .year:  span = "year"
+        }
         guard speaking >= 60 else {
-            return "Quiet day so far. Your vocal folds are on vacation."
+            return "Quiet \(span) so far. Your vocal folds are on vacation."
         }
         let redShare = share(of: red), orangeShare = share(of: orange)
         if redShare >= 0.20 {
-            return "Your voice worked overtime today. Maybe let the mute button do some of the talking."
+            let when = period == .today ? "today" : "this \(span)"
+            return "Your voice worked overtime \(when). Maybe let the mute button do some of the talking."
         }
         if redShare >= 0.05 || orangeShare >= 0.25 {
             return "A few loud moments — totally normal, but your throat noticed."

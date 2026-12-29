@@ -4,7 +4,7 @@ A gentle nudge in your menu bar when you get loud.
 
 Soundburst is a lightweight macOS menu bar app that shows how loud you're speaking, calibrated to your own voice. A glanceable green / orange / red dot keeps your voice comfortable on back-to-back calls, in meetings and in open offices. It never records audio, and nothing leaves your Mac.
 
-**Status:** 1.0 submitted to the Mac App Store (December 2026). Free, macOS 14 or later.
+**Download:** [free on the Mac App Store](https://apps.apple.com/app/soundburst/id6843053609). Requires macOS 14 or later.
 **Website:** [anirudhkashyap.io/soundburst](https://anirudhkashyap.io/soundburst/)
 
 ![The Soundburst dot in the menu bar going green, orange, red and back](AppStore/Screenshots/menubar-colors.gif)
@@ -24,7 +24,7 @@ Soundburst is a lightweight macOS menu bar app that shows how loud you're speaki
 - **Calibrated to your voice.** Read a short passage once and the thresholds are set relative to your own normal speaking level. Each microphone keeps its own calibration.
 - **Ignores steady background noise.** A high-pass filter removes hum, and a noise-floor tracker removes fans, air conditioning and other steady sound.
 - **Stable colors.** VU-style timing (about a quarter second to react) means a single loud syllable doesn't trigger orange. A 2-second hold keeps pauses from dropping the color, and red always steps down through orange.
-- **Today's Report.** Time spent green, orange and red while talking, with a one-line summary. Time when audio was playing through your speakers is counted separately, since the mic can't tell it apart from your voice.
+- **Today's Report.** Time spent green, orange and red while talking, today or so far this week, month or year, with a one-line summary. Time when audio was playing through your speakers is counted separately, since the mic can't tell it apart from your voice.
 - **First-run welcome** that explains privacy before macOS asks for microphone access, then guided calibration.
 - **Microphone selection**, optional **Launch at Login**, and a live speaking-level window.
 
@@ -49,7 +49,7 @@ Full [privacy policy](https://anirudhkashyap.io/soundburst/privacy.html) and [su
 
 ## Install
 
-- **Mac App Store:** coming soon (in review).
+- **Mac App Store:** [download Soundburst](https://apps.apple.com/app/soundburst/id6843053609) (free).
 - **From source:**
   1. Clone the repo and open `Soundburst.xcodeproj` in Xcode.
   2. Choose the **Soundburst** scheme and **My Mac**, then Build and Run (Cmd+R).
@@ -68,6 +68,7 @@ Soundburst/
   LevelClassifier.swift                    VU-style envelope, thresholds, hysteresis, 2 s hold
   Calibration.swift                        Per-microphone normal level and gain
   DailyStats.swift, UsageHistory.swift     Talking totals and the hourly usage.json history
+  ReportPeriod.swift                       Week, month and year totals for the report
   AudioDevices.swift, OutputActivity.swift Input device list, speaker detection (Core Audio)
   *View.swift                              Welcome, calibration, report and level windows (SwiftUI)
 SoundburstTests/                           Unit tests (Swift Testing)

@@ -39,7 +39,7 @@ IGNORES STEADY BACKGROUND NOISE
 Fans, air conditioning and other steady sounds are filtered out automatically, so the dot reflects you, not the room.
 
 TODAY'S REPORT
-See how much of your talking time today was comfortable, loud or too loud, with a short summary of your day. Totals stay on your Mac and reset at midnight.
+See how much of your talking time was comfortable, loud or too loud: today, or so far this week, month or year. Totals stay on your Mac and are kept for about 13 months.
 
 PRIVATE BY DESIGN
 Soundburst only measures loudness. It never records, saves or uploads audio, has no accounts or analytics, and doesn't have permission to connect to the internet.
@@ -55,6 +55,12 @@ MORE
 For the most accurate readings, use headphones or a headset microphone. Sound from your speakers and people talking nearby can reach your microphone and be counted as your voice; Soundburst notes when audio is playing through your speakers and counts that time separately.
 
 Soundburst is not a medical device and does not diagnose or treat any condition.
+
+## What's New [4000]
+
+• Today's Report now also shows this week, month and year
+• Safer storage for your talking totals, and lower disk use
+• Windows stay out of your way when you switch to another app
 
 ## Keywords [100]
 

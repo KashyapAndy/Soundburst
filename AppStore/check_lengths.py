@@ -11,6 +11,7 @@ LIMITS = {
     "Subtitle": 30,
     "Promotional text": 170,
     "Description": 4000,
+    "What's New": 4000,
     "Keywords": 100,
     "App Review notes": 4000,
 }

@@ -313,11 +313,11 @@ struct DailyStatsTests {
     }
 
     @Test func quipReflectsTheDay() {
-        #expect(DailyStats().quip.contains("Quiet"))
-        #expect(DailyStats(green: 950, orange: 50, red: 0).quip.contains("Library"))
-        #expect(DailyStats(green: 600, orange: 100, red: 300).quip.contains("overtime"))
-        #expect(DailyStats(green: 700, orange: 200, red: 100).quip.contains("loud moments"))
-        #expect(DailyStats(green: 850, orange: 150, red: 0).quip.contains("Mostly"))
+        #expect(DailyStats().quip().contains("Quiet"))
+        #expect(DailyStats(green: 950, orange: 50, red: 0).quip().contains("Library"))
+        #expect(DailyStats(green: 600, orange: 100, red: 300).quip().contains("overtime"))
+        #expect(DailyStats(green: 700, orange: 200, red: 100).quip().contains("loud moments"))
+        #expect(DailyStats(green: 850, orange: 150, red: 0).quip().contains("Mostly"))
     }
 
     @Test func dayAndHourKeysUseLocalTime() {
@@ -351,27 +351,45 @@ struct UsageHistoryTests {
         #expect(h.total(for: "2026-12-05") == DailyStats())
     }
 
-    @Test func pruneKeepsTheMostRecentDays() {
+    @Test func silenceCreatesNoEntries() {
         var h = UsageHistory()
-        for d in 1...30 {
-            h.record(level: .green, loudness: 0.2, speakerAudioActive: false, dt: 1,
-                     day: String(format: "2026-11-%02d", d), hour: "10")
+        let silence = h.record(level: .green, loudness: 0.01, speakerAudioActive: false, dt: 1, day: "2026-12-04", hour: "09")
+        #expect(!silence)
+        #expect(h.days.isEmpty)
+        let speech = h.record(level: .green, loudness: 0.2, speakerAudioActive: false, dt: 1, day: "2026-12-04", hour: "09")
+        #expect(speech)
+    }
+
+    /// Someone who runs the app once a week must not keep data past the retention window.
+    @Test func pruneGoesByDateNotByNumberOfRecordedDays() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 12)))
+        func key(daysAgo: Int) -> String {
+            UsageHistory.dayKey(for: calendar.date(byAdding: .day, value: -daysAgo, to: now)!, calendar: calendar)
         }
-        h.prune(keepingDays: 7)
-        #expect(h.days.count == 7)
-        #expect(h.days.keys.sorted().first == "2026-11-24")
-        #expect(h.days["2026-11-30"] != nil)
+        var h = UsageHistory()
+        for daysAgo in [0, 7, 399, 400, 401, 700] {
+            h.record(level: .green, loudness: 0.2, speakerAudioActive: false, dt: 1, day: key(daysAgo: daysAgo), hour: "10")
+        }
+        let removed = h.prune(now: now, calendar: calendar)
+        #expect(removed)
+        #expect(Set(h.days.keys) == Set([0, 7, 399, 400].map(key(daysAgo:))))
+        let removedAgain = h.prune(now: now, calendar: calendar)
+        #expect(!removedAgain)
     }
 
     @Test func storeRoundTripsThroughJSONFile() throws {
         let url = tempURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        #expect(UsageStore.load(from: url) == UsageHistory())  // missing file → empty
+        let missing = UsageStore.load(from: url)
+        #expect(missing.history == UsageHistory() && missing.canSave)
 
         var h = UsageHistory()
         h.record(level: .orange, loudness: 0.4, speakerAudioActive: false, dt: 12, day: "2026-12-04", hour: "15")
         try UsageStore.save(h, to: url)
-        #expect(UsageStore.load(from: url) == h)
+        let loaded = UsageStore.load(from: url)
+        #expect(loaded.history == h && loaded.canSave)
 
         let json = try String(contentsOf: url, encoding: .utf8)
         #expect(json.contains("\"version\":1"))
@@ -385,10 +403,65 @@ struct UsageHistoryTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data("not json".utf8).write(to: url)
 
-        #expect(UsageStore.load(from: url) == UsageHistory())
+        let loaded = UsageStore.load(from: url)
+        #expect(loaded.history == UsageHistory() && loaded.canSave)
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
         #expect(files.contains { $0.hasPrefix("usage-unreadable-") })
         #expect(!files.contains("usage.json"))
+    }
+
+    /// A read that fails for any reason other than "no such file" must not lead to an overwrite.
+    @Test func fileThatCannotBeReadIsLeftAlone() throws {
+        let url = tempURL()
+        let dir = url.deletingLastPathComponent()
+        let files = FileManager.default
+        defer {
+            try? files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            try? files.removeItem(at: dir)
+        }
+        var h = UsageHistory()
+        h.record(level: .green, loudness: 0.2, speakerAudioActive: false, dt: 5, day: "2026-12-04", hour: "15")
+        try UsageStore.save(h, to: url)
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+
+        #expect(!UsageStore.load(from: url).canSave)
+
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        #expect(UsageStore.load(from: url).history == h)
+    }
+
+    @Test func damagedFileThatCannotBeMovedTurnsSavingOff() throws {
+        let url = tempURL()
+        let dir = url.deletingLastPathComponent()
+        let files = FileManager.default
+        defer {
+            try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+            try? files.removeItem(at: dir)
+        }
+        try files.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: url)
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+        #expect(!UsageStore.load(from: url).canSave)
+    }
+
+    @Test func fileFromANewerVersionIsShownButNotSavedOver() throws {
+        let url = tempURL()
+        let dir = url.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let readable = """
+        {"version":2,"extra":true,"days":{"2026-12-04":{"hours":{"09":{"green":7,"orange":0,"red":0,"speakerAudio":0}}}}}
+        """
+        try Data(readable.utf8).write(to: url)
+        let loaded = UsageStore.load(from: url)
+        #expect(!loaded.canSave)
+        #expect(loaded.history.total(for: "2026-12-04").green == 7)
+
+        try Data(#"{"version":2,"weeks":[]}"#.utf8).write(to: url)
+        let unknown = UsageStore.load(from: url)
+        #expect(!unknown.canSave && unknown.history.days.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["usage.json"])
     }
 
     @Test func importsLegacyDailyTotalsOnce() throws {
@@ -411,19 +484,102 @@ struct UsageHistoryTests {
     }
 }
 
+struct ReportPeriodTests {
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        calendar.firstWeekday = 2  // Monday
+        return calendar
+    }
+
+    private func total(_ period: ReportPeriod, _ history: UsageHistory, on now: Date) -> TimeInterval {
+        EarlierTotals(period: period, history: history, now: now, calendar: calendar).stats.green
+    }
+
+    @Test func periodsAddUpOnlyTheirOwnEarlierDays() throws {
+        var h = UsageHistory()
+        // Tuesday 2026-12-29; its week starts Monday the 28th. Powers of ten show which days were added.
+        let seconds: [String: Double] = [
+            "2025-12-31": 100_000, "2026-01-01": 10_000, "2026-12-01": 1_000,
+            "2026-12-27": 100, "2026-12-28": 10, "2026-12-29": 1, "2026-12-30": 1_000_000,
+        ]
+        for (day, green) in seconds { h.days[day] = DayUsage(hours: ["09": DailyStats(green: green)]) }
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 15)))
+
+        #expect(total(.today, h, on: now) == 0)
+        #expect(total(.week, h, on: now) == 10)
+        #expect(total(.month, h, on: now) == 1_110)
+        #expect(total(.year, h, on: now) == 11_110)
+    }
+
+    @Test func weekFollowsTheUsersFirstWeekdayAcrossNewYear() throws {
+        var h = UsageHistory()
+        h.days["2026-12-28"] = DayUsage(hours: ["09": DailyStats(green: 10)])
+        h.days["2026-12-27"] = DayUsage(hours: ["09": DailyStats(green: 100)])
+        let newYear = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9)))
+        #expect(total(.week, h, on: newYear) == 10)
+        #expect(total(.year, h, on: newYear) == 0)
+
+        var sundayFirst = calendar
+        sundayFirst.firstWeekday = 1
+        let week = EarlierTotals(period: .week, history: h, now: newYear, calendar: sundayFirst)
+        #expect(week.stats.green == 110)
+    }
+
+    @Test func firstDayIsWhereTheDataStarts() throws {
+        var h = UsageHistory()
+        h.days["2026-12-04"] = DayUsage(untimed: DailyStats(green: 60))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 29)))
+        let year = EarlierTotals(period: .year, history: h, now: now, calendar: calendar)
+        #expect(year.stats.green == 60)
+        #expect(year.firstDay == calendar.date(from: DateComponents(year: 2026, month: 12, day: 4)))
+        #expect(EarlierTotals(period: .week, history: h, now: now, calendar: calendar).firstDay == nil)
+    }
+
+    @Test func quipNamesThePeriod() {
+        #expect(DailyStats().quip(for: .week).contains("Quiet week"))
+        #expect(DailyStats(green: 60, red: 60).quip(for: .year).contains("this year"))
+        #expect(DailyStats(green: 60, red: 60).quip().contains("today"))
+    }
+}
+
+struct SingleCopyTests {
+
+    @Test func laterCopyYieldsToEarlierOne() {
+        let first = RunningCopy(launched: Date(timeIntervalSince1970: 100), pid: 900)
+        let second = RunningCopy(launched: Date(timeIntervalSince1970: 200), pid: 20)
+        #expect(second.shouldYield(to: [first]))
+        #expect(!first.shouldYield(to: [second]))
+        #expect(!first.shouldYield(to: []))
+    }
+
+    @Test func exactlyOneStaysWhenLaunchedTogether() {
+        let date = Date(timeIntervalSince1970: 100)
+        let a = RunningCopy(launched: date, pid: 10), b = RunningCopy(launched: date, pid: 11)
+        #expect(!a.shouldYield(to: [b]))
+        #expect(b.shouldYield(to: [a]))
+        #expect(a.shouldYield(to: [RunningCopy(launched: nil, pid: 50)]))
+    }
+
+    @Test func unitTestsDoNotStartTheApp() {
+        #expect(AppDelegate.isHostingUnitTests)
+    }
+}
+
 struct ReportFormattingTests {
 
     @Test func showsSecondsUnderTenMinutes() {
-        #expect(DailyReportView.duration(0) == "0s")
-        #expect(DailyReportView.duration(0.7) == "0s")
-        #expect(DailyReportView.duration(52.9) == "52s")
-        #expect(DailyReportView.duration(60) == "1m")
-        #expect(DailyReportView.duration(260) == "4m 20s")
-        #expect(DailyReportView.duration(599) == "9m 59s")
+        #expect(ReportContent.duration(0) == "0s")
+        #expect(ReportContent.duration(0.7) == "0s")
+        #expect(ReportContent.duration(52.9) == "52s")
+        #expect(ReportContent.duration(60) == "1m")
+        #expect(ReportContent.duration(260) == "4m 20s")
+        #expect(ReportContent.duration(599) == "9m 59s")
     }
 
     @Test func showsHoursAndMinutesFromTenMinutes() {
-        #expect(DailyReportView.duration(600) == "10m")
-        #expect(DailyReportView.duration(4_320) == "1h 12m")
+        #expect(ReportContent.duration(600) == "10m")
+        #expect(ReportContent.duration(4_320) == "1h 12m")
     }
 }
