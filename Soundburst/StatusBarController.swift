@@ -26,7 +26,6 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
     private var menuIsOpen = false
     private var levelWindow: NSWindow?
     private var calibrationWindow: NSWindow?
-    private var didOfferCalibration = false
 
     /// Drawn once; the button image is swapped only when the color changes.
     private let icons: [VolumeLevel: NSImage] = [
@@ -156,8 +155,8 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
         statusMenuItem?.title = Self.statusText(level: monitor.level, volume: volume, issue: issue)
 
         // First time the mic is live and the user has never calibrated: offer it once.
-        if volume != .unavailable, !didOfferCalibration, !monitor.hasEverCalibrated {
-            didOfferCalibration = true
+        if volume != .unavailable, !CalibrationStore.wasOffered, !monitor.hasEverCalibrated {
+            CalibrationStore.wasOffered = true
             DispatchQueue.main.async { [weak self] in self?.presentCalibration(onboarding: true) }
         }
     }
@@ -272,7 +271,7 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
 
     @objc private func showReportWindow() {
         if reportWindow == nil {
-            reportWindow = makeWindow(title: "Today's Report", rootView: DailyReportView(monitor: monitor))
+            reportWindow = makeWindow(title: "Report", rootView: DailyReportView(monitor: monitor))
         }
         Self.bringToFront(reportWindow)
     }
@@ -331,8 +330,8 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
     /// So: wait for the menu to close, force the window above other apps' windows, then make it key.
     /// Activation can still be refused, and focus can snap back to the previous app as the menu
     /// finishes closing, leaving the window behind. So the window is raised in the floating layer
-    /// (always above normal windows) and dropped back to the normal layer a moment later; it stays
-    /// on top of the stack, but can be put behind other apps as usual afterwards.
+    /// (always above normal windows) and dropped back to the normal layer a moment later. It stays
+    /// on top unless the user has already moved to another app; then it goes behind that app's window.
     private static func bringToFront(_ window: NSWindow?, staysFloating: Bool = false) {
         guard let window else { return }
         DispatchQueue.main.async {
@@ -341,25 +340,54 @@ final class StatusBarController: NSObject, ObservableObject, NSMenuDelegate, NSW
             window.orderFrontRegardless()
             window.makeKeyAndOrderFront(nil)
             guard !staysFloating else { return }
+            let raisedAt = ProcessInfo.processInfo.systemUptime
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 guard window.isVisible, window.level == .floating else { return }
+                let coveringWindow = userMovedOn(since: raisedAt) ? frontWindowOfAnotherApp() : nil
                 window.level = .normal
-                window.orderFrontRegardless()
+                // Lowering the level puts a window at the front of the normal layer.
+                if let coveringWindow {
+                    window.order(.below, relativeTo: coveringWindow)
+                } else {
+                    window.orderFrontRegardless()
+                }
             }
         }
+    }
+
+    /// True if the user clicked or typed in another app after `uptime`. Only the time since the last
+    /// click or key press is read, never what it was. Another app being active isn't enough on its own:
+    /// macOS can refuse to activate Soundburst, and that must not push its window back.
+    private static func userMovedOn(since uptime: TimeInterval) -> Bool {
+        guard !NSApp.isActive else { return false }
+        let elapsed = ProcessInfo.processInfo.systemUptime - uptime
+        return [CGEventType.leftMouseDown, .rightMouseDown, .keyDown].contains {
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) < elapsed
+        }
+    }
+
+    /// Window number of the frontmost normal window that isn't ours. Reads window order only.
+    private static func frontWindowOfAnotherApp() -> Int? {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        return windows.first {
+            $0[kCGWindowLayer as String] as? Int == 0 && $0[kCGWindowOwnerPID as String] as? Int32 != ownPID
+        }?[kCGWindowNumber as String] as? Int
     }
 
     /// First-run windows (welcome, then calibration) are the only cue a new user gets from an app with
     /// no Dock icon, but the app that launched Soundburst (Finder, TestFlight) finishes activating a
     /// moment later and lands on top. Float them above normal windows until the user finishes them,
-    /// and raise them again once the launch has settled.
+    /// and raise them again once the launch has settled, unless the user is already busy elsewhere.
     private static func presentForOnboarding(_ window: NSWindow?) {
         guard let window else { return }
         window.level = .floating
         bringToFront(window, staysFloating: true)
+        let presentedAt = ProcessInfo.processInfo.systemUptime
         for delay in [0.6, 1.5] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                guard window.isVisible else { return }
+                guard window.isVisible, !userMovedOn(since: presentedAt) else { return }
                 NSApp.activate()
                 window.orderFrontRegardless()
                 window.makeKeyAndOrderFront(nil)

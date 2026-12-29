@@ -44,6 +44,13 @@ enum CalibrationStore {
 
     private static let levelsKey = "calibrationNormalLevelByDevice"
     private static let lastLevelKey = "lastCalibrationNormalLevel"
+    private static let offeredKey = "didOfferCalibration"
+
+    /// Calibration opens by itself only once, ever; after that it's in the menu.
+    static var wasOffered: Bool {
+        get { UserDefaults.standard.bool(forKey: offeredKey) }
+        set { UserDefaults.standard.set(newValue, forKey: offeredKey) }
+    }
 
     static func normalLevel(forDevice id: String?) -> Float? {
         guard let id,

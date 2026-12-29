@@ -2,24 +2,63 @@
 //  DailyReportView.swift
 //  Soundburst
 //
-//  Today's report: how long you spent green / orange / red while talking,
-//  plus time that couldn't be counted because speakers were playing.
+//  The report: how long you spent green / orange / red while talking, today or
+//  so far this week, month or year, plus time that couldn't be counted because
+//  speakers were playing.
 //
 
 import SwiftUI
 
 struct DailyReportView: View {
     @ObservedObject var monitor: AudioLevelMonitor
+    @State private var period: ReportPeriod = .today
 
-    private var stats: DailyStats { monitor.today }
+    var body: some View {
+        ReportContent(
+            period: $period,
+            stats: monitor.total(for: period),
+            firstDay: monitor.earlier[period]?.firstDay
+        )
+    }
+}
+
+struct ReportContent: View {
+    @Binding var period: ReportPeriod
+    let stats: DailyStats
+    /// First day before today with data in this period; nil when there's only today.
+    let firstDay: Date?
+
+    private var title: String {
+        period == .today ? "Today" : "This \(period.rawValue.lowercased())"
+    }
+
+    /// The days the total really covers, which can be less than the period for a new user.
+    private var dates: String {
+        guard period != .today, let firstDay else {
+            return Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        }
+        return "\(firstDay.formatted(.dateTime.month(.wide).day())) to today"
+    }
+
+    private var footnote: String {
+        period == .today
+            ? "Counts only time the mic heard sound. Resets at midnight. Stays on this Mac."
+            : "Counts only time the mic heard sound. Kept for about 13 months. Stays on this Mac."
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            Picker("Period", selection: $period) {
+                ForEach(ReportPeriod.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
             VStack(alignment: .leading, spacing: 2) {
-                Text("Today")
+                Text(title)
                     .font(.title2)
                     .fontWeight(.semibold)
-                Text(Date.now, format: .dateTime.weekday(.wide).month(.wide).day())
+                Text(dates)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -37,7 +76,7 @@ struct DailyReportView: View {
                 }
             }
 
-            Text(stats.quip)
+            Text(stats.quip(for: period))
                 .font(.callout)
                 .italic()
                 .fixedSize(horizontal: false, vertical: true)
@@ -49,9 +88,10 @@ struct DailyReportView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("Counts only time the mic heard sound. Resets at midnight. Stays on this Mac.")
+            Text(footnote)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(24)
         .frame(width: 380, alignment: .leading)

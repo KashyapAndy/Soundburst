@@ -63,6 +63,8 @@ final class AudioLevelMonitor: ObservableObject {
 
     /// Today's totals, published about once a second.
     @Published private(set) var today = DailyStats()
+    /// Each period's days before today; refreshed at launch and at midnight.
+    @Published private(set) var earlier: [ReportPeriod: EarlierTotals] = [:]
     /// Audio is playing through speakers the mic can hear; readings may include it.
     @Published private(set) var speakerAudioActive = false
     /// Hourly history, recorded every audio block and saved to usage.json.
@@ -73,6 +75,12 @@ final class AudioLevelMonitor: ObservableObject {
     private var lastStatsTime: TimeInterval?
     private var activityTimer: Timer?
     private var ticksSinceSave = 0
+    private static let saveIntervalTicks = 60
+    /// Off when the file on disk must be left alone (see `UsageStore.load`).
+    private var canSaveHistory = false
+    private var hasUnsavedHistory = false
+    /// Encoding and writing happen here, off the main thread, one save at a time.
+    private let saveQueue = DispatchQueue(label: "io.anirudhkashyap.soundburst.usage-save", qos: .utility)
 
     private static let levelPublishInterval: TimeInterval = 1.0 / 20.0
     private static let levelPublishMinChange: Float = 0.005
@@ -141,24 +149,64 @@ final class AudioLevelMonitor: ObservableObject {
         activityTimer = nil
         cancelRetry()
         stopEngine()
-        saveHistory()
+        saveHistoryBeforeQuitting()
     }
 
     // MARK: - Usage history and speaker activity (1 Hz)
 
     private func loadHistory() {
-        history = UsageStore.load()
+        let loaded = UsageStore.load()
+        history = loaded.history
+        canSaveHistory = loaded.canSave
         // Earlier 1.0 builds kept daily totals in UserDefaults: carry them over once.
-        if UsageStore.importLegacyDailyTotals(into: &history) {
-            if (try? UsageStore.save(history)) != nil { UsageStore.removeLegacyDailyTotals() }
+        if canSaveHistory, UsageStore.importLegacyDailyTotals(into: &history) {
+            if (try? UsageStore.save(history)) != nil {
+                UsageStore.removeLegacyDailyTotals()
+            } else {
+                hasUnsavedHistory = true
+            }
         }
-        history.prune()
+        if history.prune() { hasUnsavedHistory = true }
         refreshClock()
+        refreshEarlierTotals()
         today = history.total(for: dayKey)
     }
 
+    private func refreshEarlierTotals() {
+        let now = Date()
+        earlier = Dictionary(uniqueKeysWithValues: ReportPeriod.allCases.map {
+            ($0, EarlierTotals(period: $0, history: history, now: now))
+        })
+    }
+
+    /// Totals for the period so far, including today.
+    func total(for period: ReportPeriod) -> DailyStats {
+        var sum = today
+        if let past = earlier[period] { sum.add(past.stats) }
+        return sum
+    }
+
+    /// Writes in the background, and only if something changed since the last save.
     private func saveHistory() {
-        try? UsageStore.save(history)
+        guard canSaveHistory, hasUnsavedHistory else { return }
+        hasUnsavedHistory = false
+        let snapshot = history
+        saveQueue.async { [weak self] in
+            do {
+                try UsageStore.save(snapshot)
+            } catch {
+                // Disk full or similar: keep the totals marked as unsaved so the next save retries.
+                DispatchQueue.main.async { self?.hasUnsavedHistory = true }
+            }
+        }
+    }
+
+    /// Waits for any save in progress, then writes the final totals before the app exits.
+    private func saveHistoryBeforeQuitting() {
+        guard canSaveHistory else { return }
+        let snapshot = history
+        saveQueue.sync { try? UsageStore.save(snapshot) }
+        hasUnsavedHistory = false
     }
 
     private func refreshClock() {
@@ -175,14 +223,15 @@ final class AudioLevelMonitor: ObservableObject {
         refreshClock()
         if dayKey != previousDay {
             // Midnight: close out yesterday on disk; today starts from zero.
-            history.prune()
+            if history.prune() { hasUnsavedHistory = true }
+            refreshEarlierTotals()
             saveHistory()
         }
         let total = history.total(for: dayKey)
         if total != today { today = total }
 
         ticksSinceSave += 1
-        if ticksSinceSave >= 15 {
+        if ticksSinceSave >= Self.saveIntervalTicks {
             ticksSinceSave = 0
             saveHistory()
         }
@@ -427,7 +476,7 @@ final class AudioLevelMonitor: ObservableObject {
         }
 
         if let last = lastStatsTime {
-            history.record(
+            let counted = history.record(
                 level: newLevel,
                 loudness: classifier.classificationLevel,
                 speakerAudioActive: speakerAudioActive,
@@ -435,6 +484,7 @@ final class AudioLevelMonitor: ObservableObject {
                 day: dayKey,
                 hour: hourKey
             )
+            if counted { hasUnsavedHistory = true }
         }
         lastStatsTime = time
     }
